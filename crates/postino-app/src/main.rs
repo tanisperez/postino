@@ -194,6 +194,7 @@ fn main() -> ExitCode {
 
                 cx.new(|cx| Root::new(view, window, cx))
             });
+            let opened = opened.await;
             // Opening the very first window failing is not recoverable: there is nothing left
             // for the app to do, so this is one of the "truly impossible state" exceptions
             // AGENTS.md allows an `expect()` for.

@@ -16,7 +16,7 @@ use std::rc::Rc;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::ListItem;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
-use gpui_kit::component::tree::{TreeEntry, TreeItem, TreeState, tree as tree_view};
+use gpui_kit::component::tree::{TreeEntry, TreeItem, tree as tree_view};
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -700,7 +700,7 @@ fn build_context_menu(
     entry: &TreeEntry,
     mut menu: PopupMenu,
     _window: &mut Window,
-    _cx: &mut Context<TreeState>,
+    _cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     let item = entry.item();
     let id = item.id.to_string();
