@@ -252,12 +252,9 @@ impl AppView {
             .child(status_badge(&state));
         if let Some(response) = &result.response {
             row = row
-                .child(
-                    div()
-                        .text_size(px(12.0))
-                        .text_color(palette.fg_muted)
-                        .child(response_render::format_duration(response.time)),
-                )
+                .child(super::response_timings::render_timings_trigger(
+                    tab_id, response, cx,
+                ))
                 .child(
                     div()
                         .text_size(px(12.0))

@@ -7,9 +7,9 @@
 //! values are masked, as in the log.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use postino_core::log_safe;
+use postino_core::{SkipReason, Timings, log_safe};
 use postino_http::{TlsInfo, Trace, TraceEvent};
 use postino_runner::RunResult;
 
@@ -116,9 +116,43 @@ impl Verbose {
             );
             out.push_str(&self.style.dim(&line));
             out.push('\n');
+            if let Some(timings) = &response.timings {
+                for line in timing_lines(timings) {
+                    out.push_str(&self.style.dim(&line));
+                    out.push('\n');
+                }
+            }
         }
         out
     }
+}
+
+/// The phases of the response (#310), and the addresses left for another one (#306).
+fn timing_lines(timings: &Timings) -> Vec<String> {
+    let phase = |name: &str, time: Option<Duration>, absent: &str| match time {
+        Some(time) => format!("{name} {}", format_duration(time)),
+        None => format!("{name} {absent}"),
+    };
+    let reused = if timings.reused { "reused" } else { "none" };
+    let mut lines = vec![format!(
+        "* Timings: {}, {}, {}, {}, {}",
+        phase("DNS", timings.dns, reused),
+        phase("connection", timings.connect, reused),
+        phase("TLS", timings.tls, reused),
+        phase("waiting", Some(timings.wait), ""),
+        phase("download", Some(timings.download), ""),
+    )];
+    for skipped in &timings.skipped {
+        lines.push(match &skipped.reason {
+            SkipReason::NoAnswer(waited) => format!(
+                "* {} did not answer in {}, tried the next address",
+                skipped.address,
+                format_duration(*waited)
+            ),
+            SkipReason::Failed(error) => format!("* {} failed: {error}", skipped.address),
+        });
+    }
+    lines
 }
 
 /// The lines of one event: the first gets the time.

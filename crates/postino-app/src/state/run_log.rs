@@ -99,6 +99,7 @@ mod tests {
             size: 2048,
             tls_warning: None,
             legacy_tls: false,
+            timings: None,
         }
     }
 

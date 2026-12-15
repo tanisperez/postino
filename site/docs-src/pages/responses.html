@@ -19,10 +19,26 @@ description: The Postino response pane: what will be sent, status, time and size
     <dt>Status</dt>
     <dd>The code and its standard reason phrase, such as <strong>200 OK</strong> or <strong>404 Not Found</strong>. The badge is green for 2xx, blue for 3xx, amber for 4xx and red for 5xx. The reason phrase is the standard one for the code, not the text the server sent.</dd>
     <dt>Time</dt>
-    <dd>The total time from opening the connection to reading the last byte, including any redirects. Shown in milliseconds below one second and in seconds above.</dd>
+    <dd>The total time from opening the connection to reading the last byte, including any redirects. Shown in milliseconds below one second and in seconds above. Click it to see the <a href="#timings">timings</a>.</dd>
     <dt>Size</dt>
     <dd>The size of the body, after decompression: bytes below 1000, then kB and MB with one decimal. 1 kB is 1000 bytes.</dd>
 </dl>
+
+<h2 id="timings">Timings</h2>
+<p>Clicking the time opens the <strong>Timings</strong> card: the total and a waterfall of its phases, each bar starting where the previous one ends.</p>
+<dl>
+    <dt>DNS</dt>
+    <dd>Resolving the host name to its addresses.</dd>
+    <dt>Connection</dt>
+    <dd>Opening the TCP connection. When a host has several addresses, as <code>localhost</code> does with <code>::1</code> and <code>127.0.0.1</code>, Postino tries the next one when an address has not answered in 250 ms, and keeps the first connection that opens. The addresses left behind are listed under the phase; when one went unanswered, the phase is amber, since it cost time.</dd>
+    <dt>TLS</dt>
+    <dd>The TLS handshake, over HTTPS only.</dd>
+    <dt>Waiting</dt>
+    <dd>From sending the request to the first byte of the response: the time the server took. With redirects, it includes the requests that were followed.</dd>
+    <dt>Download</dt>
+    <dd>Reading the body, to its last byte.</dd>
+</dl>
+<p>Below the waterfall, <strong>Server</strong> is the address the connection went to, and <strong>Connection</strong> says whether it was new, with TLS or not, or reused, in which case DNS, connection and TLS did not happen. The network entry of the <a href="#console">Console</a> shows the same card when it is open.</p>
 
 <h2>Body</h2>
 <ul>

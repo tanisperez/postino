@@ -60,6 +60,54 @@ pub struct Response {
     /// Set when the server only offers outdated TLS (RSA key exchange, CBC cipher suites, TLS 1.0
     /// or 1.1) and the request went through the system TLS library instead of rustls.
     pub legacy_tls: bool,
+    /// How `time` splits into the phases of the request (#310). `None` where no phases were
+    /// measured, such as a response a script or a test made up. Boxed: most
+    /// copies of a response never look at it.
+    pub timings: Option<Box<Timings>>,
+}
+
+/// The phases of sending a request, in the order they happen (#310). Their sum is the
+/// response's `time`. `dns`, `connect` and `tls` are `None` when the phase did not happen: a
+/// reused connection skips all three, plain HTTP skips `tls`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Timings {
+    /// Resolving the host name to addresses.
+    pub dns: Option<Duration>,
+    /// Opening the TCP connection, every address tried included.
+    pub connect: Option<Duration>,
+    /// The TLS handshake.
+    pub tls: Option<Duration>,
+    /// From the connection being ready to the response head: sending the request and the
+    /// server's work, plus any redirect followed.
+    pub wait: Duration,
+    /// Reading the body.
+    pub download: Duration,
+    /// The request went on a connection a previous request had opened (keep-alive).
+    pub reused: bool,
+    /// The address the connection went to, such as `127.0.0.1:8080`, when known.
+    pub address: Option<String>,
+    /// The addresses tried before the one that answered, and why each was left.
+    pub skipped: Vec<SkippedAddress>,
+    /// How many redirects were followed.
+    pub redirects: usize,
+}
+
+/// An address of the host that was tried and left for another one (Happy Eyeballs, #306).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedAddress {
+    /// The address, such as `[::1]:8080`.
+    pub address: String,
+    /// Why it was left.
+    pub reason: SkipReason,
+}
+
+/// Why an address of the host was left for another one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SkipReason {
+    /// It had not answered when another address connected, this long after its attempt began.
+    NoAnswer(Duration),
+    /// Its connection failed, with this error (in English, from the system).
+    Failed(String),
 }
 
 /// The outcome of a single `test(name, fn)` call in a `::: post` script.

@@ -784,3 +784,60 @@ fn a_trace_lists_the_redirects() {
         "plain HTTP has no handshake"
     );
 }
+
+/// #310: a new connection has every phase but TLS over plain HTTP, the phases add up to the
+/// total, and the next request on the same client reuses the connection and its address.
+#[test]
+fn timings_split_the_total_and_tell_a_reused_connection() {
+    let server = TestServer::start();
+    let handle = server.serve(|_| StubResponse::new(200).with_body("ok"));
+    let url = server.url();
+    let client = Client::new(SendOptions::default());
+
+    let first = client
+        .send(&request_to(Method::Get, format!("{url}/a")))
+        .expect("sent");
+    let timings = first.timings.expect("timings");
+    assert!(!timings.reused);
+    assert!(timings.dns.is_some() && timings.connect.is_some());
+    assert_eq!(timings.tls, None);
+    let address = timings.address.clone().expect("an address");
+    assert!(url.ends_with(&address), "{url} {address}");
+    assert!(timings.skipped.is_empty());
+    assert_eq!(timings.redirects, 0);
+    let sum = timings.dns.unwrap_or_default()
+        + timings.connect.unwrap_or_default()
+        + timings.wait
+        + timings.download;
+    assert!(sum <= first.time, "{sum:?} > {:?}", first.time);
+    assert!(first.time - sum < Duration::from_millis(5), "{timings:?}");
+
+    let second = client
+        .send(&request_to(Method::Get, format!("{url}/b")))
+        .expect("sent");
+    let timings = second.timings.expect("timings");
+    assert!(timings.reused);
+    assert_eq!(
+        (timings.dns, timings.connect, timings.tls),
+        (None, None, None)
+    );
+    assert_eq!(timings.address, Some(address));
+
+    drop(server);
+    handle.join().expect("test server thread panicked");
+}
+
+#[test]
+fn timings_of_https_have_the_handshake() {
+    let (url, _requests, handle) = start_tls_server();
+    let options = SendOptions {
+        invalid_certificates: InvalidCertificates::Accept,
+        ..SendOptions::default()
+    };
+    let response = postino_http::send(&request_to(Method::Get, format!("{url}/secure")), &options)
+        .expect("sent");
+    let timings = response.timings.expect("timings");
+    assert!(timings.tls.is_some(), "{timings:?}");
+    assert!(!timings.reused);
+    handle.join().expect("server thread");
+}

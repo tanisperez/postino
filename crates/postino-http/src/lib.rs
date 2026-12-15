@@ -13,6 +13,7 @@ mod connect;
 mod error;
 mod options;
 mod send;
+mod timing;
 mod trace;
 
 #[cfg(feature = "test-support")]

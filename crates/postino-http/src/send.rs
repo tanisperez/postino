@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use postino_core::{ResolvedBody, ResolvedField, ResolvedRequest, Response, log_safe};
+use postino_core::{ResolvedBody, ResolvedField, ResolvedRequest, Response, Timings, log_safe};
 
 use crate::error::HttpError;
 use crate::options::{InvalidCertificates, SendOptions};
@@ -60,6 +60,18 @@ pub struct Client {
     legacy_unverified: OnceLock<ureq::Agent>,
     /// How each origin (`scheme://host:port`) that needed a fallback is sent to.
     fallback_origins: Mutex<HashMap<String, TlsFallback>>,
+    /// The address the last connection to each origin went to, for the timings of a request
+    /// that reuses it.
+    addresses: Mutex<HashMap<String, String>>,
+}
+
+/// What [`Client::start`] measured, for the [`Timings`] of the response.
+struct Measured {
+    phases: crate::timing::Phases,
+    /// From the start to the response head.
+    head: Duration,
+    redirects: usize,
+    origin: String,
 }
 
 /// The fallbacks a request needed to get through the TLS handshake.
@@ -83,14 +95,17 @@ impl Client {
             legacy: OnceLock::new(),
             legacy_unverified: OnceLock::new(),
             fallback_origins: Mutex::new(HashMap::new()),
+            addresses: Mutex::new(HashMap::new()),
         }
     }
 
     /// Sends a fully resolved request and returns the response, reusing an open connection to
     /// its origin when there is one. Errors and certificate handling are those of [`send`].
     pub fn send(&self, request: &ResolvedRequest) -> Result<Response, HttpError> {
-        let (response, started, fallback) = self.start(request)?;
-        finish(response, started, fallback, self.options.max_response_size)
+        let (response, started, fallback, measured) = self.start(request)?;
+        let mut response = finish(response, started, fallback, self.options.max_response_size)?;
+        response.timings = Some(Box::new(self.timings(measured, response.time)));
+        Ok(response)
     }
 
     /// [`Self::send`], writing the response body to `sink` as it arrives instead of keeping it
@@ -104,7 +119,7 @@ impl Client {
         sink: &mut dyn Write,
         progress: &mut dyn FnMut(u64, Option<u64>),
     ) -> Result<Response, HttpError> {
-        let (mut response, started, fallback) = self.start(request)?;
+        let (mut response, started, fallback, measured) = self.start(request)?;
         let status = response.status().as_u16();
         let headers = collect_headers(response.headers());
         let total = response.body().content_length();
@@ -128,15 +143,54 @@ impl Client {
             progress(written, total);
         }
         sink.flush().map_err(HttpError::Write)?;
+        let time = started.elapsed();
         Ok(Response {
             status,
             headers,
             body: Vec::new(),
-            time: started.elapsed(),
+            time,
             size: usize::try_from(written).unwrap_or(usize::MAX),
             tls_warning: fallback.warning,
             legacy_tls: fallback.legacy,
+            timings: Some(Box::new(self.timings(measured, time))),
         })
+    }
+
+    /// Splits `total` into the phases `measured` holds (#310). The connection phases are the
+    /// sum over every connection the request opened; the rest up to the response head is the
+    /// wait, and the rest up to `total` the download.
+    fn timings(&self, measured: Measured, total: Duration) -> Timings {
+        let Measured {
+            phases,
+            head,
+            redirects,
+            origin,
+        } = measured;
+        let reused = phases.connections == 0;
+        let mut addresses = self
+            .addresses
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let address = match phases.address {
+            Some(address) => {
+                let address = address.to_string();
+                addresses.insert(origin, address.clone());
+                Some(address)
+            }
+            None => addresses.get(&origin).cloned(),
+        };
+        let connecting = phases.dns + phases.connect + phases.tls;
+        Timings {
+            dns: (!reused).then_some(phases.dns),
+            connect: (!reused).then_some(phases.connect),
+            tls: (phases.handshakes > 0).then_some(phases.tls),
+            wait: head.saturating_sub(connecting),
+            download: total.saturating_sub(head.max(connecting)),
+            reused,
+            address,
+            skipped: phases.skipped,
+            redirects,
+        }
     }
 
     /// Sends `request` and waits for the response head, falling back to an unverified
@@ -145,11 +199,20 @@ impl Client {
     fn start(
         &self,
         request: &ResolvedRequest,
-    ) -> Result<(ureq::http::Response<ureq::Body>, Instant, TlsFallback), HttpError> {
+    ) -> Result<
+        (
+            ureq::http::Response<ureq::Body>,
+            Instant,
+            TlsFallback,
+            Measured,
+        ),
+        HttpError,
+    > {
         if log::log_enabled!(log::Level::Trace) {
             log_request(request);
         }
         let http_request = build_http_request(request)?;
+        crate::timing::begin();
         let started = Instant::now();
 
         let origin = origin_of(&http_request);
@@ -161,10 +224,17 @@ impl Client {
             }
             None => self.first_send(&http_request, origin)?,
         };
+        let head = started.elapsed();
         if let Some(trace) = &self.options.trace {
             trace_redirects(trace, &response);
         }
-        Ok((response, started, fallback))
+        let measured = Measured {
+            phases: crate::timing::take(),
+            head,
+            redirects: redirect_count(&response),
+            origin: origin_of(&http_request),
+        };
+        Ok((response, started, fallback, measured))
     }
 
     /// Sends a request to an origin with no known fallback, trying the fallbacks [`send`]
@@ -275,6 +345,14 @@ fn trace_redirects(trace: &crate::Trace, response: &ureq::http::Response<ureq::B
     }
 }
 
+/// How many redirects `response` followed.
+fn redirect_count(response: &ureq::http::Response<ureq::Body>) -> usize {
+    use ureq::ResponseExt as _;
+    response
+        .get_redirect_history()
+        .map_or(0, |history| history.len().saturating_sub(1))
+}
+
 /// The `scheme://host:port` a request goes to, the unit connections are reused for.
 fn origin_of(request: &ureq::http::Request<Vec<u8>>) -> String {
     let uri = request.uri();
@@ -343,6 +421,7 @@ fn finish(
         size,
         tls_warning: fallback.warning,
         legacy_tls: fallback.legacy,
+        timings: None,
     })
 }
 
@@ -477,12 +556,12 @@ fn build_agent(options: &SendOptions, verify_tls: bool, legacy: bool) -> ureq::A
         .max_redirects(max_redirects)
         .timeout_global(Some(options.timeout))
         .tls_config(tls_config)
-        .save_redirect_history(options.trace.is_some())
+        .save_redirect_history(true)
         .build();
 
     // The traced connector does TLS with rustls: a legacy agent is not traced past the
     // `LegacyTls` event its first request emits.
-    let resolver = ureq::unversioned::resolver::DefaultResolver::default();
+    let resolver = crate::timing::TimedResolver::default();
     match &options.trace {
         Some(trace) if !legacy => ureq::Agent::with_parts(
             config,
@@ -504,6 +583,7 @@ fn connector() -> impl ureq::unversioned::transport::Connector {
         .chain(crate::connect::HappyEyeballs)
         .chain(RustlsConnector::default())
         .chain(NativeTlsConnector::default())
+        .chain(crate::timing::TlsDone)
 }
 
 /// The roots certificates are verified against, see [`SendOptions::system_certificates`].

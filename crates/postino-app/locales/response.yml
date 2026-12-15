@@ -355,3 +355,103 @@ _version: 2
   es: "Cambiar de entorno"
   gl: "Cambiar de contorno"
   it: "Cambia ambiente"
+"response.timings.tooltip":
+  en: "Show timings"
+  es: "Ver los tiempos"
+  gl: "Ver os tempos"
+  it: "Mostra i tempi"
+"response.timings.title":
+  en: "Timings"
+  es: "Tiempos"
+  gl: "Tempos"
+  it: "Tempi"
+"response.timings.total":
+  en: "Total"
+  es: "Total"
+  gl: "Total"
+  it: "Totale"
+"response.timings.dns":
+  en: "DNS"
+  es: "DNS"
+  gl: "DNS"
+  it: "DNS"
+"response.timings.connect":
+  en: "Connection"
+  es: "Conexión"
+  gl: "Conexión"
+  it: "Connessione"
+"response.timings.tls":
+  en: "TLS"
+  es: "TLS"
+  gl: "TLS"
+  it: "TLS"
+"response.timings.wait":
+  en: "Waiting"
+  es: "Espera"
+  gl: "Espera"
+  it: "Attesa"
+"response.timings.download":
+  en: "Download"
+  es: "Descarga"
+  gl: "Descarga"
+  it: "Download"
+"response.timings.no_tls":
+  en: "no TLS"
+  es: "sin TLS"
+  gl: "sen TLS"
+  it: "senza TLS"
+"response.timings.reused":
+  en: "reused"
+  es: "reutilizada"
+  gl: "reutilizada"
+  it: "riutilizzata"
+"response.timings.no_answer":
+  en: "%{address} did not answer in %{time}"
+  es: "%{address} no respondió en %{time}"
+  gl: "%{address} non respondeu en %{time}"
+  it: "%{address} non ha risposto in %{time}"
+"response.timings.failed":
+  en: "%{address} failed: %{error}"
+  es: "%{address} falló: %{error}"
+  gl: "%{address} fallou: %{error}"
+  it: "%{address} non è riuscito: %{error}"
+"response.timings.connected_to":
+  en: "connected to %{address}"
+  es: "se conectó a %{address}"
+  gl: "conectouse a %{address}"
+  it: "connesso a %{address}"
+"response.timings.redirects.one":
+  en: "Includes %{count} redirect followed"
+  es: "Incluye %{count} redirección seguida"
+  gl: "Inclúe %{count} redirección seguida"
+  it: "Include %{count} reindirizzamento seguito"
+"response.timings.redirects.other":
+  en: "Includes %{count} redirects followed"
+  es: "Incluye %{count} redirecciones seguidas"
+  gl: "Inclúe %{count} redireccións seguidas"
+  it: "Include %{count} reindirizzamenti seguiti"
+"response.timings.server":
+  en: "Server"
+  es: "Servidor"
+  gl: "Servidor"
+  it: "Server"
+"response.timings.connection":
+  en: "Connection"
+  es: "Conexión"
+  gl: "Conexión"
+  it: "Connessione"
+"response.timings.new":
+  en: "new"
+  es: "nueva"
+  gl: "nova"
+  it: "nuova"
+"response.timings.new_tls":
+  en: "new · TLS"
+  es: "nueva · TLS"
+  gl: "nova · TLS"
+  it: "nuova · TLS"
+"response.timings.reused_keep_alive":
+  en: "reused (keep-alive)"
+  es: "reutilizada (keep-alive)"
+  gl: "reutilizada (keep-alive)"
+  it: "riutilizzata (keep-alive)"

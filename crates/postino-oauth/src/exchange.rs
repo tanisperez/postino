@@ -306,6 +306,7 @@ pub(crate) mod tests {
             size: body.len(),
             tls_warning: None,
             legacy_tls: false,
+            timings: None,
         }
     }
 

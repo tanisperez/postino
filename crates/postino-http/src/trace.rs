@@ -116,6 +116,7 @@ pub(crate) fn connector(trace: Trace, roots: RootCerts, verify: bool) -> impl Co
             verify,
             config: OnceLock::new(),
         })
+        .chain(crate::timing::TlsDone)
 }
 
 /// The host and port a connection goes to: the URL's, or the proxy's.

@@ -14,7 +14,9 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use postino_core::{ConsoleLevel, Method, ResolvedBody, ResolvedRequest, Response, ScriptStage};
+use postino_core::{
+    ConsoleLevel, Method, ResolvedBody, ResolvedRequest, Response, ScriptStage, Timings,
+};
 use postino_oauth::{OAuthNote, OAuthStep};
 use postino_runner::{FailedStage, RunResult};
 use postino_script::ScriptError;
@@ -290,6 +292,8 @@ pub struct NetworkDetail {
     pub tree: TreeValue,
     pub raw_request: Arc<str>,
     pub raw_response: Option<Arc<str>>,
+    /// The phases of the response and its total time (#310), shown over the tree.
+    pub timings: Option<(Timings, Duration)>,
 }
 
 /// Everything the Console tab shows for one response, built once.
@@ -433,6 +437,12 @@ fn network_detail(
         tree: network_tree(request, response, environment),
         raw_request: Arc::from(raw_request(request)),
         raw_response: response.map(|response| Arc::from(raw_response(response))),
+        timings: response.and_then(|response| {
+            response
+                .timings
+                .as_deref()
+                .map(|timings| (timings.clone(), response.time))
+        }),
     }
 }
 
@@ -1157,6 +1167,7 @@ mod tests {
             size: body.len(),
             tls_warning: None,
             legacy_tls: false,
+            timings: None,
         }
     }
 
@@ -1381,6 +1392,7 @@ mod tests {
             tree: serde_json::from_str(json).expect("json"),
             raw_request: Arc::from(""),
             raw_response: None,
+            timings: None,
         }
     }
 

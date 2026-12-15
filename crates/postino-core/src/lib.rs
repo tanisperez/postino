@@ -35,5 +35,5 @@ pub use oauth::{
 pub use request::Request;
 pub use response::{
     ConsoleLevel, ConsoleLine, ResolvedBody, ResolvedField, ResolvedRequest, Response, ScriptStage,
-    TestResult,
+    SkipReason, SkippedAddress, TestResult, Timings,
 };

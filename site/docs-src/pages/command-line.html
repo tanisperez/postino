@@ -307,13 +307,15 @@ $ postino get https://api.example.com/users -v
 < content-length: 1342
 <
 * 1.3 kB received in 74 ms
+* Timings: DNS 12 ms, connection 19 ms, TLS 27 ms, waiting 14 ms, download 2 ms
 ```
 <ul>
-    <li>Lines starting with <code>*</code> tell each step as it happens, with the time since the request started: the addresses the host resolved to (Postino tries them in order), the open connection, and over HTTPS the TLS handshake. The handshake line gives the protocol version and the cipher suite, then the server's certificate: its subject, its issuer, its validity, up to eight of its alternative names, whether it was verified and how many certificates the server sent.</li>
+    <li>Lines starting with <code>*</code> tell each step as it happens, with the time since the request started: the addresses the host resolved to (Postino tries them in order, and moves on to the next one when an address has not answered in 250 ms), the open connection, and over HTTPS the TLS handshake. The handshake line gives the protocol version and the cipher suite, then the server's certificate: its subject, its issuer, its validity, up to eight of its alternative names, whether it was verified and how many certificates the server sent.</li>
     <li>A certificate that is not trusted shows <em>TLS handshake failed</em> with the reason, then the connection opened again without verification, marked <strong>NOT verified</strong>, as Postino sends it anyway with a warning. With <code>--insecure</code> the certificate is never verified.</li>
     <li>A server that only offers <a href="settings.html#outdated-tls">outdated TLS</a> shows <em>TLS handshake failed</em>, then <em>Outdated TLS: sending again with the system TLS library</em>. That connection is not traced, and the response is followed by an <em>Outdated TLS</em> warning (<code>!</code>).</li>
     <li>Each redirect followed shows as <em>Redirected to</em> with the new URL, and the connection it opens.</li>
     <li>Once the response is in, <code>&gt;</code> lines show the request line and the headers sent, and <code>&lt;</code> lines the status and the headers received.</li>
+    <li>The <em>Timings</em> line splits the time into its phases, as the <a href="responses.html#timings">timings</a> of the app do. A phase that did not happen says <em>none</em>, such as TLS over HTTP, or <em>reused</em> over a connection still open. Below it, one line for each address that was left for another, with the error or how long it went without an answer.</li>
     <li>With <code>run</code>, each request starts with a <code>*</code> line with its path. A request that goes over a connection still open shows <em>Reusing the open connection</em> instead of the connection steps.</li>
     <li>Secrets stay out: URLs are shown without their query string, and the values of sensitive headers, such as <code>Authorization</code>, <code>Cookie</code> and <code>Set-Cookie</code>, are masked.</li>
 </ul>

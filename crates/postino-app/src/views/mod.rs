@@ -25,6 +25,7 @@ pub mod oauth;
 pub mod openapi_import;
 pub mod request_editor;
 pub mod response_console;
+pub mod response_timings;
 pub mod response_view;
 pub mod root;
 pub mod script_completion;

@@ -20,6 +20,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use postino_core::{SkipReason, SkippedAddress};
 use ureq::Timeout;
 use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, ShutdownHandle,
@@ -49,7 +50,8 @@ impl<In: Transport> Connector<In> for HappyEyeballs {
         let config = details.config;
         let budget = details.timeout.not_zero().map(|after| *after);
         let addrs: Vec<SocketAddr> = details.addrs.iter().copied().collect();
-        let stream =
+        let started = Instant::now();
+        let won =
             race(&addrs, budget, ATTEMPT_DELAY, connect_one).map_err(|error| match error {
                 RaceError::Timeout => ureq::Error::Timeout(details.timeout.reason),
                 RaceError::Io(error) if error.kind() == io::ErrorKind::TimedOut => {
@@ -57,6 +59,8 @@ impl<In: Transport> Connector<In> for HappyEyeballs {
                 }
                 RaceError::Io(error) => ureq::Error::Io(error),
             })?;
+        crate::timing::connected(won.addr, started.elapsed(), won.skipped);
+        let stream = won.value;
         if config.no_delay() {
             stream.set_nodelay(true)?;
         }
@@ -181,6 +185,17 @@ pub(crate) enum RaceError {
     Io(io::Error),
 }
 
+/// The connection that won a [`race`].
+#[derive(Debug)]
+pub(crate) struct Won<T> {
+    /// The connection.
+    pub value: T,
+    /// The address it went to.
+    pub addr: SocketAddr,
+    /// The addresses tried before it, which failed or had not answered yet.
+    pub skipped: Vec<SkippedAddress>,
+}
+
 /// Connects to the first of `addrs` that answers, the Happy Eyeballs way: in
 /// [`interleave_families`] order, each attempt starting when the previous one failed or after
 /// `delay`, whichever comes first. `budget` limits the whole race. `connect` gets the time left.
@@ -189,7 +204,7 @@ pub(crate) fn race<T, F>(
     budget: Option<Duration>,
     delay: Duration,
     connect: F,
-) -> Result<T, RaceError>
+) -> Result<Won<T>, RaceError>
 where
     T: Send + 'static,
     F: Fn(SocketAddr, Option<Duration>) -> io::Result<T> + Send + Sync + 'static,
@@ -200,28 +215,38 @@ where
     let addrs = interleave_families(addrs);
     // One address needs no race, nor a thread.
     if let [addr] = addrs.as_slice() {
-        return connect(*addr, budget).map_err(RaceError::Io);
+        return connect(*addr, budget)
+            .map(|value| Won {
+                value,
+                addr: *addr,
+                skipped: Vec::new(),
+            })
+            .map_err(RaceError::Io);
     }
     let connect = Arc::new(connect);
     let (sender, receiver) = mpsc::channel();
     let mut pending = addrs.into_iter();
     let mut running = 0usize;
     let mut last_error = None;
-    let mut start_next = |running: &mut usize| -> bool {
-        let Some(addr) = pending.next() else {
-            return false;
+    // Every attempt started, in order: its address, when it began and how it failed.
+    let mut attempts: Vec<(SocketAddr, Instant, Option<String>)> = Vec::new();
+    let mut start_next =
+        |running: &mut usize, attempts: &mut Vec<(SocketAddr, Instant, Option<String>)>| -> bool {
+            let Some(addr) = pending.next() else {
+                return false;
+            };
+            attempts.push((addr, Instant::now(), None));
+            let connect = connect.clone();
+            let sender = sender.clone();
+            let timeout = left();
+            std::thread::spawn(move || {
+                // The receiver is gone once another attempt has won: this one is dropped.
+                let _ = sender.send((addr, connect(addr, timeout)));
+            });
+            *running += 1;
+            true
         };
-        let connect = connect.clone();
-        let sender = sender.clone();
-        let timeout = left();
-        std::thread::spawn(move || {
-            // The receiver is gone once another attempt has won: this one is dropped.
-            let _ = sender.send((addr, connect(addr, timeout)));
-        });
-        *running += 1;
-        true
-    };
-    start_next(&mut running);
+    start_next(&mut running, &mut attempts);
     let mut next_at = Instant::now() + delay;
     loop {
         // Wait for an answer until the next attempt is due, or the deadline when every
@@ -232,16 +257,35 @@ where
             wait = wait.min(deadline.saturating_duration_since(now));
         }
         match receiver.recv_timeout(wait) {
-            Ok((addr, Ok(stream))) => {
+            Ok((addr, Ok(value))) => {
                 log::debug!("connected to {addr}");
-                return Ok(stream);
+                let now = Instant::now();
+                let skipped = attempts
+                    .iter()
+                    .take_while(|(tried, ..)| *tried != addr)
+                    .map(|(tried, began, failed)| SkippedAddress {
+                        address: tried.to_string(),
+                        reason: match failed {
+                            Some(error) => SkipReason::Failed(error.clone()),
+                            None => SkipReason::NoAnswer(now.duration_since(*began)),
+                        },
+                    })
+                    .collect();
+                return Ok(Won {
+                    value,
+                    addr,
+                    skipped,
+                });
             }
             Ok((addr, Err(error))) => {
                 log::debug!("connection to {addr} failed: {error}");
                 running -= 1;
+                if let Some(attempt) = attempts.iter_mut().find(|(tried, ..)| *tried == addr) {
+                    attempt.2 = Some(short_error(&error));
+                }
                 last_error = Some(error);
                 // A failure starts the next attempt right away (RFC 8305, section 5).
-                if start_next(&mut running) {
+                if start_next(&mut running, &mut attempts) {
                     next_at = Instant::now() + delay;
                 } else if running == 0 {
                     return Err(RaceError::Io(last_error.unwrap_or_else(refused)));
@@ -252,7 +296,7 @@ where
                     return Err(RaceError::Timeout);
                 }
                 if Instant::now() >= next_at {
-                    start_next(&mut running);
+                    start_next(&mut running, &mut attempts);
                     next_at = Instant::now() + delay;
                     if running == 0 {
                         return Err(RaceError::Io(last_error.unwrap_or_else(refused)));
@@ -264,6 +308,16 @@ where
                 return Err(RaceError::Io(last_error.unwrap_or_else(refused)));
             }
         }
+    }
+}
+
+/// The error of a failed attempt without the OS error number: "Connection refused" rather than
+/// "Connection refused (os error 111)".
+fn short_error(error: &io::Error) -> String {
+    let text = error.to_string();
+    match text.rfind(" (os error ") {
+        Some(at) => text[..at].to_string(),
+        None => text,
     }
 }
 
@@ -341,12 +395,18 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(winner, answering);
+        assert_eq!(winner.value, answering);
         assert!(
             started.elapsed() < Duration::from_secs(2),
             "{:?}",
             started.elapsed()
         );
+        assert_eq!(winner.skipped.len(), 1);
+        assert_eq!(winner.skipped[0].address, "[::1]:8080");
+        assert!(matches!(
+            winner.skipped[0].reason,
+            SkipReason::NoAnswer(waited) if waited >= Duration::from_millis(50)
+        ));
     }
 
     #[test]
@@ -367,8 +427,15 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(winner, answering);
+        assert_eq!(winner.value, answering);
         assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(matches!(
+            &winner.skipped[..],
+            [SkippedAddress {
+                reason: SkipReason::Failed(_),
+                ..
+            }]
+        ));
     }
 
     #[test]
@@ -386,7 +453,8 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(winner, first);
+        assert_eq!(winner.value, first);
+        assert!(winner.skipped.is_empty());
         assert_eq!(*tried.lock().unwrap(), vec![first]);
     }
 
@@ -434,6 +502,7 @@ mod tests {
             connect_one,
         )
         .unwrap();
-        assert_eq!(stream.peer_addr().unwrap(), open);
+        assert_eq!(stream.value.peer_addr().unwrap(), open);
+        assert_eq!(stream.addr, open);
     }
 }

@@ -33,6 +33,7 @@ use crate::views::components::{
     GhostButton, SegmentedControl, SegmentedItem, edit_menu_area, no_input_menu,
 };
 
+use super::response_timings::render_timings;
 use super::root::AppView;
 
 /// Height of the filter bar.
@@ -53,6 +54,8 @@ const ICON_COLUMN_WIDTH: f32 = 12.0;
 const TIME_COLUMN_WIDTH: f32 = 88.0;
 /// Width of the source column (`post-response`, a method).
 const SOURCE_COLUMN_WIDTH: f32 = 96.0;
+/// The width of the timings card over a network entry's detail (#310), the popover's.
+const TIMINGS_WIDTH: f32 = 420.0;
 /// Left padding of the network detail: lines it up with the time column.
 const DETAIL_PADDING_LEFT: f32 = PADDING_X + ICON_COLUMN_WIDTH + COLUMN_GAP;
 /// Height of a tree row.
@@ -490,6 +493,24 @@ impl AppView {
             .pb(px(PADDING_X))
             .pl(px(DETAIL_PADDING_LEFT))
             .pr(px(PADDING_X))
+            .when_some(detail.timings.as_ref(), |column, (timings, total)| {
+                column.child(
+                    div()
+                        .w(px(TIMINGS_WIDTH))
+                        .p(px(14.0))
+                        .border_1()
+                        .border_color(palette.border)
+                        .rounded(px(RADIUS_MD))
+                        .bg(palette.bg)
+                        .font_family(cx.theme().font_family.clone())
+                        .child(render_timings(
+                            timings,
+                            *total,
+                            &palette,
+                            &cx.theme().mono_font_family.clone(),
+                        )),
+                )
+            })
             .child(toolbar)
             .child(
                 div()
