@@ -10,6 +10,15 @@ order = ["local", "secure"]
 local = "green"
 secure = "red"
 
+[oauth.sample-audience]
+client_id = "{{oauthClientId}}"
+client_secret = "{{oauthClientSecret}}"
+grant = "client_credentials"
+token_url = "{{baseUrl}}/oauth/token"
+
+[oauth.sample-audience.token_params]
+audience = "{{baseUrl}}/api"
+
 [oauth.sample-browser]
 auth_url = "{{baseUrl}}/oauth/authorize"
 client_id = "postino-public"

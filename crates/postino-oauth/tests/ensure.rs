@@ -329,3 +329,72 @@ fn authorization_code_with_pkce_signs_in_through_the_loopback() {
     drop(server);
     handle.join().unwrap();
 }
+
+/// #308: the extra parameters of a profile, with `{{ }}` markers, reach the server: the token
+/// ones in the form of the grant and of the refresh, the authorization ones in the URL opened
+/// in the browser, and neither where it does not belong.
+#[test]
+fn extra_parameters_go_to_their_request() {
+    use postino_core::{ExtraParam, ParamTarget};
+    let server = TestServer::start();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let (calls_in, seen_in) = (calls.clone(), seen.clone());
+    let handle = server.serve(move |request| {
+        let n = calls_in.fetch_add(1, Ordering::SeqCst);
+        seen_in.lock().unwrap().push(body(&request));
+        StubResponse::new(200)
+            .with_header("Content-Type", "application/json")
+            .with_body(token_json(&format!("a{n}"), Some("r1")))
+    });
+    let store = MemoryStore::default();
+    let mut profile = profile(&server, OAuthGrant::AuthorizationCode);
+    profile.client_secret.clear();
+    profile.extra_params = vec![
+        ExtraParam {
+            key: "audience".into(),
+            value: "https://{{clientId}}.example.com/api".into(),
+            target: ParamTarget::Token,
+        },
+        ExtraParam {
+            key: "prompt".into(),
+            value: "login".into(),
+            target: ParamTarget::Auth,
+        },
+    ];
+    let browser = FakeBrowser {
+        opened: Mutex::new(None),
+    };
+    let first = run(&store, &profile, &browser, Force::None);
+    assert_eq!(first.event, Some(TokenEvent::New));
+    expire(&store, &profile);
+    let second = run(&store, &profile, &browser, Force::None);
+    assert_eq!(second.event, Some(TokenEvent::Renewed));
+
+    let prompt = browser.opened.lock().unwrap().clone().unwrap();
+    let url = query_params(&prompt.url);
+    let in_url = |name: &str| url.iter().any(|(key, _)| key == name);
+    assert!(
+        url.contains(&("prompt".into(), "login".into())),
+        "{}",
+        prompt.url
+    );
+    assert!(!in_url("audience"), "{}", prompt.url);
+
+    let bodies = seen.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 2);
+    for (exchange, grant) in bodies.iter().zip(["authorization_code", "refresh_token"]) {
+        let form = query_params(&format!("x?{exchange}"));
+        assert!(
+            form.contains(&("grant_type".into(), grant.into())),
+            "{exchange}"
+        );
+        assert!(
+            form.contains(&("audience".into(), "https://postino.example.com/api".into())),
+            "{exchange}"
+        );
+        assert!(!form.iter().any(|(key, _)| key == "prompt"), "{exchange}");
+    }
+    drop(server);
+    handle.join().unwrap();
+}

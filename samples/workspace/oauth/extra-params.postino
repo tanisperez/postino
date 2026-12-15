@@ -1,0 +1,16 @@
+GET {{baseUrl}}/oauth/me
+
+::: auth oauth2
+profile = sample-audience
+
+::: post
+test("the extra token parameter reaches the provider", () => {
+  expect(res.status).toBe(200);
+  expect(res.json().audience).toBe(env.get("baseUrl") + "/api");
+  expect(res.json().via).toBe("header");
+});
+
+::: docs
+The profile `sample-audience` adds `audience` to its token requests (`token_params`), with a
+`{{baseUrl}}` marker in its value. The sample provider keeps it in the token and `/oauth/me`
+returns it, and the token goes in the `Authorization` header.

@@ -103,11 +103,11 @@ class OAuthStore:
         self.counter += 1
         return f"{prefix}-{self.counter:04d}-{hashlib.sha256(str(time.time()).encode()).hexdigest()[:12]}"
 
-    def issue(self, grant, scope, user, lifetime, with_refresh):
+    def issue(self, grant, scope, user, lifetime, with_refresh, audience=None):
         with self.lock:
             access = self.next("at")
             self.tokens[access] = {"grant": grant, "scope": scope, "user": user,
-                                   "expires": time.time() + lifetime}
+                                   "audience": audience, "expires": time.time() + lifetime}
             reply = {"access_token": access, "token_type": "Bearer", "expires_in": lifetime,
                      "scope": scope}
             if with_refresh:
@@ -526,6 +526,7 @@ class Handler(BaseHTTPRequestHandler):
                                    [("WWW-Authenticate", 'Bearer error="invalid_token"')])
             return json_reply({"authenticated": True, "grant": token["grant"],
                                "scope": token["scope"], "user": token["user"],
+                               "audience": token["audience"],
                                "via": "query" if self.query_one("access_token") else "header"})
         if action == "revoke":
             if self.command != "POST":
@@ -595,7 +596,9 @@ class Handler(BaseHTTPRequestHandler):
             user, scope = DEMO_USER, code["scope"]
         else:
             return oauth_error(400, "unsupported_grant_type")
-        reply = OAUTH.issue(grant, scope, user, lifetime, with_refresh=grant != "client_credentials")
+        # An extra token parameter (#308): `audience`, as Auth0 asks for, ends up in /oauth/me.
+        reply = OAUTH.issue(grant, scope, user, lifetime, with_refresh=grant != "client_credentials",
+                            audience=form.get("audience"))
         if grant == "authorization_code" and "openid" in scope.split():
             reply["id_token"] = OAUTH.id_token(user, client)
         return json_reply(reply)
