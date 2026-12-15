@@ -173,8 +173,8 @@ scene_demo() {
     click 170 260 0.8      # the books folder
     click 220 416 0.8      # books/list
     click 2048 186 2.2     # Send: 200 OK, 5 of 5 tests
-    click 1078 246 1.8     # its Post-response script
-    click 720 772 2.0      # the Tests of the response
+    click 1186 246 1.8     # its Post-response script
+    click 828 772 2.0      # the Tests of the response
     ensure_active; xdotool key ctrl+k; sleep 0.6
     xdotool type --delay 110 "create"; sleep 0.8
     ensure_active; xdotool key Return; sleep 1.0
@@ -187,7 +187,7 @@ scene_demo() {
 # window of the chart, the latency compared with the first run and the PDF report.
 scene_loadtest() {
     start_app dark POSTINO_OPEN=loadtest
-    click 664 226 0.6; click 686 278 0.8; click 591 515 0.6    # Collection, the folder, books
+    click 772 226 0.6; click 794 278 0.8; click 699 515 0.6    # Collection, the folder, books
     click 66 126 1.0                                           # collapses the sidebar
     type_into 190 384 10; type_into 400 384 5; type_into 190 482 1; type_into 400 482 20
     click 312 1164 9                                           # the first run

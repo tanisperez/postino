@@ -1,4 +1,4 @@
-//! The title bar: the "P" logo, "Postino", the workspace switcher, the search trigger, the
+//! The title bar: the logo, "Postino", the workspace switcher, the search trigger, the
 //! environment pill and the settings gear. The Import menu lives in the sidebar's header, next to
 //! "new folder". The window controls at the far right are drawn automatically by gpui-kit's
 //! `TitleBar`, so nothing here adds them. The search trigger opens the command palette
@@ -42,7 +42,7 @@ impl AppView {
                 .size_full()
                 .items_center()
                 .gap_2()
-                .child(render_logo(&palette))
+                .child(render_logo())
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("Postino"))
                 .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(palette.border))
                 .child(no_drag(self.render_workspace_switcher(
@@ -320,19 +320,9 @@ fn no_drag(control: impl IntoElement) -> impl IntoElement {
     div().occlude().child(control)
 }
 
-/// The "P" logo square: 18px, radius 5, `accent` background, `accent_fg` text.
-fn render_logo(palette: &Palette) -> impl IntoElement {
-    div()
-        .size(px(18.0))
-        .rounded(px(5.0))
-        .bg(palette.accent)
-        .text_color(palette.accent_fg)
-        .text_size(px(11.0))
-        .font_weight(FontWeight::BOLD)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child("P")
+/// The logo, 18 px (#312).
+fn render_logo() -> impl IntoElement {
+    super::logo::app_logo(18.0)
 }
 
 /// The `group` name of the search trigger, so its key hint follows the trigger's hover.

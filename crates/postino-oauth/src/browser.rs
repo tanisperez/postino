@@ -215,10 +215,18 @@ fn escape_html(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// The app icon (#312), inlined in the page the browser shows.
+const LOGO: &str = include_str!("../../../packaging/icons/postino.svg");
+
 /// The page shown in the browser after the redirect (design 3c, step 2).
 pub fn callback_html(page: &CallbackPage) -> String {
+    let logo = LOGO.replacen(
+        "width=\"256\" height=\"256\"",
+        "width=\"40\" height=\"40\"",
+        1,
+    );
     format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Postino</title><style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fcfcfd;color:#1b1c22;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;}}main{{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;text-align:center;}}.logo{{width:40px;height:40px;border-radius:10px;background:#4f57d8;color:#fff;font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center;}}h1{{margin:0;font-size:16px;font-weight:600;}}p{{margin:0;color:#5c606e;font-size:14px;}}</style></head><body><main><div class=\"logo\">P</div><h1>{}</h1><p>{}</p></main></body></html>",
+        "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Postino</title><style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fcfcfd;color:#1b1c22;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;}}main{{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px;text-align:center;}}h1{{margin:0;font-size:16px;font-weight:600;}}p{{margin:0;color:#5c606e;font-size:14px;}}</style></head><body><main>{logo}<h1>{}</h1><p>{}</p></main></body></html>",
         escape_html(&page.title),
         escape_html(&page.body)
     )
@@ -359,6 +367,16 @@ mod tests {
     use crate::exchange::tests::profile;
     use postino_core::ClientAuth;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn the_callback_page_shows_the_icon_and_escapes_its_texts() {
+        let html = callback_html(&CallbackPage {
+            title: "Signed in to <acme>".into(),
+            body: "You can close this tab.".into(),
+        });
+        assert!(html.contains("<svg") && html.contains("width=\"40\" height=\"40\""));
+        assert!(html.contains("Signed in to &lt;acme&gt;"));
+    }
 
     #[test]
     fn pkce_matches_the_rfc_example() {

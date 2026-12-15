@@ -116,10 +116,8 @@ pub const WELCOME_MIN_WIDTH: f32 = 640.0;
 pub const WELCOME_TOP_PADDING: f32 = 72.0;
 /// Space above the welcome tab's content next to the sidebar.
 pub const WELCOME_TOP_PADDING_NARROW: f32 = 56.0;
-/// Side length of the welcome tab's "P" logo square.
+/// Side length of the welcome tab's logo.
 pub const WELCOME_LOGO_SIZE: f32 = 48.0;
-/// Corner radius of the welcome tab's logo square.
-pub const WELCOME_LOGO_RADIUS: f32 = 12.0;
 /// Height of a row of the welcome tab's Start and Recent lists.
 pub const WELCOME_ROW_HEIGHT: f32 = 34.0;
 /// Width of a recent workspace's name in the welcome tab, before its path.

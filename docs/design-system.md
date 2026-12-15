@@ -107,7 +107,7 @@ light and toward white in dark. `accent_pressed` and `danger_pressed` shift two 
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `accent` | `#4f57d8` | `#5b63e6` | Primary button, focus, logo square |
+| `accent` | `#4f57d8` | `#5b63e6` | Primary button, focus |
 | `accent_fg` | `#ffffff` | `#ffffff` | Text on `accent` and `danger` fills |
 | `accent_text` | `#3f47c4` | `#a3a9ff` | Links, selected row label |
 | `accent_subtle` | `#e8e9fd` | `#272b4d` | Selected row or item background |
@@ -257,7 +257,7 @@ cards (`RADIUS_LG`), 10 modals too (`RADIUS_MODAL`). gpui-kit's own widgets get 
 
 ## Layout, top to bottom
 
-1. **Title bar** (`surface`, bottom border): "P" logo square (18 px, radius 5, `accent`),
+1. **Title bar** (`surface`, bottom border): the app logo (18 px, `views/logo.rs`, the icon of `packaging/icons/postino.svg`),
    "Postino" (600), 1x16 separator, workspace switcher (folder icon, folder name, chevron),
    centered 360 px search trigger ("Search requests and actions", `Ctrl K` hint; `raised` with a
    `border` border and `fg_subtle` text; on hover an `accent` border with a soft `accent` glow, two
@@ -354,8 +354,7 @@ workspace is open or being opened), not on the window width.
 
 Top to bottom (px unless said otherwise):
 
-1. **Header.** Row, items centered, gap 16. A logo square of 48 (`WELCOME_LOGO_SIZE`), radius 12
-   (`WELCOME_LOGO_RADIUS`), `accent` fill, with a "P" in 24/700 `accent_fg`. Beside it, a column
+1. **Header.** Row, items centered, gap 16. The app logo at 48 (`WELCOME_LOGO_SIZE`). Beside it, a column
    with gap 4: "Postino" in 26/600 `fg`, and the tagline in 14 `fg_muted`.
 2. **Files card.** Margin top 28. `surface` fill, 1 `border`, radius 10 (`RADIUS_LG`), padding 14
    vertical and 16 horizontal, children spaced 12 apart. First an intro line in the base size
@@ -400,8 +399,7 @@ draws without the close button.
 
 **Launcher** (Empty States 1a, `views/launcher.rs`). With a workspace open and no tab, the main
 area is one scrolling panel with no tab bar and no request and response split: a column of at most
-580 wide, centered, padding top 72, gap 26. A header (a 44 square "P" in `accent_subtle` and
-`accent_text`, radius 11, then the workspace name at 20 semibold over a `fg_subtle` line with the
+580 wide, centered, padding top 72, gap 26. A header (the app logo at 44, then the workspace name at 20 semibold over a `fg_subtle` line with the
 request and folder counts, the environment in its color and the branch), Start (`SectionLabel`
 "Start", five 34 high rows: an `accent_text` icon, the label and the key in a mono 11 `fg_muted`
 box with a `border_strong` border), Recent (the last five requests opened in the workspace, 32

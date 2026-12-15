@@ -19,6 +19,7 @@ pub mod keyboard_menu;
 pub mod launcher;
 pub mod load_panel;
 pub mod load_test;
+pub mod logo;
 pub mod navigation;
 pub mod new_workspace;
 pub mod oauth;

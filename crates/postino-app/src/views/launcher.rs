@@ -183,20 +183,7 @@ impl AppView {
         h_flex()
             .items_center()
             .gap(px(14.0))
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(44.0))
-                    .rounded(px(11.0))
-                    .bg(palette.accent_subtle)
-                    .text_color(palette.accent_text)
-                    .text_size(px(22.0))
-                    .font_weight(FontWeight::BOLD)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child("P"),
-            )
+            .child(super::logo::app_logo(44.0))
             .child(
                 v_flex()
                     .min_w_0()

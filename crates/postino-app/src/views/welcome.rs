@@ -18,9 +18,9 @@ use telaio_ui::components::{MODIFIER_KEY, open_hint};
 use crate::state::settings::ThemeChoice;
 use crate::state::welcome::{QUICK_START_URL, RecentWorkspace, WelcomeTab};
 use crate::theme::metrics::{
-    RADIUS_LG, RADIUS_MD, WELCOME_COLUMN_WIDTH, WELCOME_COLUMN_WIDTH_NARROW, WELCOME_LOGO_RADIUS,
-    WELCOME_LOGO_SIZE, WELCOME_MIN_WIDTH, WELCOME_RECENT_NAME_WIDTH, WELCOME_ROW_HEIGHT,
-    WELCOME_TOP_PADDING, WELCOME_TOP_PADDING_NARROW,
+    RADIUS_LG, RADIUS_MD, WELCOME_COLUMN_WIDTH, WELCOME_COLUMN_WIDTH_NARROW, WELCOME_LOGO_SIZE,
+    WELCOME_MIN_WIDTH, WELCOME_RECENT_NAME_WIDTH, WELCOME_ROW_HEIGHT, WELCOME_TOP_PADDING,
+    WELCOME_TOP_PADDING_NARROW,
 };
 use crate::theme::{Palette, PaletteExt};
 
@@ -180,20 +180,7 @@ fn render_header(palette: &Palette) -> impl IntoElement {
     h_flex()
         .items_center()
         .gap(px(16.0))
-        .child(
-            div()
-                .flex_none()
-                .size(px(WELCOME_LOGO_SIZE))
-                .rounded(px(WELCOME_LOGO_RADIUS))
-                .bg(palette.accent)
-                .text_color(palette.accent_fg)
-                .text_size(px(24.0))
-                .font_weight(FontWeight::BOLD)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child("P"),
-        )
+        .child(super::logo::app_logo(WELCOME_LOGO_SIZE))
         .child(
             v_flex()
                 .flex_1()
