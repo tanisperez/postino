@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 
 mod certificate;
+mod connect;
 mod error;
 mod options;
 mod send;

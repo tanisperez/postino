@@ -482,14 +482,28 @@ fn build_agent(options: &SendOptions, verify_tls: bool, legacy: bool) -> ureq::A
 
     // The traced connector does TLS with rustls: a legacy agent is not traced past the
     // `LegacyTls` event its first request emits.
+    let resolver = ureq::unversioned::resolver::DefaultResolver::default();
     match &options.trace {
         Some(trace) if !legacy => ureq::Agent::with_parts(
             config,
             crate::trace::connector(trace.clone(), root_certs_of(options), verify_tls),
-            ureq::unversioned::resolver::DefaultResolver::default(),
+            resolver,
         ),
-        _ => config.new_agent(),
+        _ => ureq::Agent::with_parts(config, connector(), resolver),
     }
+}
+
+/// `ureq`'s default connector chain for HTTP/1.1 over TCP with a CONNECT proxy, with Happy
+/// Eyeballs instead of its `TcpConnector` (#306). The TLS step is rustls or the system library,
+/// whichever the agent's TLS configuration names.
+fn connector() -> impl ureq::unversioned::transport::Connector {
+    use ureq::unversioned::transport::{
+        ConnectProxyConnector, Connector, NativeTlsConnector, RustlsConnector,
+    };
+    ().chain(ConnectProxyConnector::default())
+        .chain(crate::connect::HappyEyeballs)
+        .chain(RustlsConnector::default())
+        .chain(NativeTlsConnector::default())
 }
 
 /// The roots certificates are verified against, see [`SendOptions::system_certificates`].

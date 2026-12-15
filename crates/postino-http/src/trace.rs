@@ -21,7 +21,7 @@ use rustls::{ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStor
 use ureq::tls::RootCerts;
 use ureq::unversioned::transport::{
     Buffers, ConnectProxyConnector, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout,
-    TcpConnector, Transport, TransportAdapter,
+    Transport, TransportAdapter,
 };
 
 pub use crate::certificate::CertificateInfo;
@@ -108,7 +108,7 @@ impl Eq for Trace {}
 pub(crate) fn connector(trace: Trace, roots: RootCerts, verify: bool) -> impl Connector {
     ().chain(Resolving(trace.clone()))
         .chain(ConnectProxyConnector::default())
-        .chain(TcpConnector::default())
+        .chain(crate::connect::HappyEyeballs)
         .chain(Connecting(trace.clone()))
         .chain(TracedTls {
             trace,
