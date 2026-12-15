@@ -34,7 +34,9 @@ use crate::state::env_color::{EnvColor, auto_color};
 use crate::state::env_panel::{load_env_rows, moved_by, moved_order};
 use crate::state::number::format_integer;
 use crate::state::workspace_log::log_workspace_error;
-use crate::theme::metrics::{ENV_ROW_HEIGHT, ICON_BUTTON_HEADER, INPUT_PADDING_X, RADIUS_SM};
+use crate::theme::metrics::{
+    ENV_ROW_HEIGHT, HEADER_BUTTON_SIZE, HEADER_ICON_SIZE, INPUT_PADDING_X, RADIUS_SM,
+};
 use crate::theme::{Palette, PaletteExt, PostinoColors};
 use crate::views::components::{IconButton, SectionLabel, edit_menu_area, no_input_menu};
 
@@ -292,7 +294,8 @@ impl AppView {
             .child(SectionLabel::new(t!("navigation.env.title")))
             .child(
                 IconButton::new("new-environment-header", IconName::Plus)
-                    .box_size(ICON_BUTTON_HEADER)
+                    .box_size(HEADER_BUTTON_SIZE)
+                    .icon_size(HEADER_ICON_SIZE)
                     .tooltip(t!("navigation.env.new"))
                     .disabled(!has_workspace)
                     .on_click({

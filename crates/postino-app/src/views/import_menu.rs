@@ -10,7 +10,7 @@ use rust_i18n::t;
 use telaio_ui::components::OpenOnClickExt as _;
 
 use crate::theme::PaletteExt;
-use crate::theme::metrics::ICON_BUTTON_HEADER;
+use crate::theme::metrics::{BUTTON_ICON_SCALE, HEADER_BUTTON_SIZE, HEADER_ICON_SIZE};
 use crate::views::components::NeutralButtonExt;
 
 use super::root::AppView;
@@ -22,8 +22,9 @@ impl AppView {
         let weak = cx.weak_entity();
         Button::new("import-menu")
             .neutral_ghost(cx, cx.palette().fg_muted)
-            .small()
-            .size(px(ICON_BUTTON_HEADER))
+            .with_size(px(HEADER_ICON_SIZE / BUTTON_ICON_SCALE))
+            .w(px(HEADER_BUTTON_SIZE))
+            .h(px(HEADER_BUTTON_SIZE))
             .icon(Icon::new(gpui_kit::assets::IconName::Download))
             .text_color(cx.palette().fg_muted)
             .tooltip(t!("shell.import.button"))

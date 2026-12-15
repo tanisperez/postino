@@ -174,6 +174,11 @@ pub struct AppView {
     /// The UI state `POSTINO_OPEN` requested at startup, if any (`state::debug_open`). `None` on
     /// a normal launch.
     pub(crate) debug_open: Option<DebugOpenTarget>,
+    /// The sizes of the sidebar and the main area.
+    layout: Entity<ResizableState>,
+    /// The sidebar's width: the saved one at startup, then the last one it showed with, saved
+    /// with the window.
+    sidebar_width: f32,
     /// The `InputState` backing the components gallery's `UrlBar` demo
     /// (`views/components/gallery.rs`). Created lazily by [`Self::apply_debug_open`], never on a
     /// normal launch.
@@ -301,6 +306,18 @@ impl AppView {
     /// the Settings view (`views/settings.rs`) has a value to show and change. `window` is only
     /// needed for [`Self::apply_debug_open`] (opening a dialog, or here creating the gallery's
     /// `InputState`, needs it); every other debug hook ignores it.
+    /// The sidebar's width, saved with the window.
+    pub fn sidebar_width(&self) -> f32 {
+        self.sidebar_width
+    }
+
+    /// Restores the saved width of the sidebar, before the first frame.
+    pub fn set_sidebar_width(&mut self, width: f32) {
+        if width.is_finite() {
+            self.sidebar_width = width.clamp(SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX);
+        }
+    }
+
     pub fn new(
         initial_workspace: Option<PathBuf>,
         initial_request: Option<String>,
@@ -440,6 +457,8 @@ impl AppView {
             settings_selects: None,
             about_info: AboutInfo::detect(),
             debug_open: None,
+            layout: cx.new(|_| ResizableState::default()),
+            sidebar_width: SIDEBAR_WIDTH,
             gallery_url_input: None,
             sidebar_filter_input,
             commit_input,
@@ -1746,6 +1765,17 @@ impl AppView {
         // the main area takes the whole width, for the welcome tab (GitHub #90).
         let has_workspace = self.state.workspace.is_some() || self.opening.is_some();
         let sidebar_visible = has_workspace && self.nav.sidebar_visible();
+        // A hidden sidebar measures zero: keep the width it had.
+        if let Some(width) = self
+            .layout
+            .read(cx)
+            .sizes()
+            .first()
+            .map(|width| f32::from(*width))
+            && width >= SIDEBAR_WIDTH_MIN
+        {
+            self.sidebar_width = width.min(SIDEBAR_WIDTH_MAX);
+        }
         let sidebar = if sidebar_visible {
             self.render_side_panel(weak.clone(), window, cx)
         } else {
@@ -1758,10 +1788,11 @@ impl AppView {
             .child(
                 div().flex_1().min_w_0().h_full().child(
                     h_resizable("postino-layout")
+                        .with_state(&self.layout)
                         .child(
                             resizable_panel()
                                 .visible(sidebar_visible)
-                                .size(px(SIDEBAR_WIDTH))
+                                .size(px(self.sidebar_width))
                                 .size_range(px(SIDEBAR_WIDTH_MIN)..px(SIDEBAR_WIDTH_MAX))
                                 .flex_none()
                                 .child(sidebar),

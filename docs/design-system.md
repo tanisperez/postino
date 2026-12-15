@@ -236,12 +236,12 @@ Heights (px): title bar 40, open-tabs bar 36, response tab bar 36, request inner
 32, Send button 32, controls 30, tree row 26, menu row 28, env panel row 30, status bar 24,
 segmented control inner item 22, status badge 22, env pill 26, sidebar filter 28.
 
-Widths (px): sidebar 248 (resizable 180 to 480), activity rail 48 (buttons 34), search trigger
+Widths (px): sidebar 320 (resizable 320 to 520, saved with the window, as ted's left panel), activity rail 48 (buttons 34), search trigger
 360, window control 40, Send button min 100, method label 34, key-value side columns 30, autocompletion
 menu 340 (8 menu rows tall before it scrolls; the script editors use gpui-kit's own completion
 menu, as wide as its rows up to 340).
 
-Icon buttons (px): 24 small, 28 large, 22 in sidebar section headers. Status bar shortcuts button
+Icon buttons (px): 24 small, 28 large, 26 with a 15 px icon in sidebar section headers (as ted). Status bar shortcuts button
 20.
 
 Response Headers tab (px): a card like telaio's data table, title row 32 (column labels in the UI

@@ -41,12 +41,20 @@ pub const STATUS_BAR_HEIGHT: f32 = 24.0;
 /// Side length of the status bar's keyboard shortcuts button, a little under its height.
 pub const STATUS_BAR_BUTTON: f32 = 20.0;
 
-/// Default sidebar width.
-pub const SIDEBAR_WIDTH: f32 = 248.0;
+/// Default sidebar width, also its narrowest, as ted's left panel: the Git panel's two commit
+/// buttons always share a row. The width the user drags it to is saved with the window.
+pub const SIDEBAR_WIDTH: f32 = 320.0;
 /// Minimum sidebar width when resizing.
-pub const SIDEBAR_WIDTH_MIN: f32 = 180.0;
+pub const SIDEBAR_WIDTH_MIN: f32 = 320.0;
 /// Maximum sidebar width when resizing.
-pub const SIDEBAR_WIDTH_MAX: f32 = 480.0;
+pub const SIDEBAR_WIDTH_MAX: f32 = 520.0;
+/// The buttons of the sidebar panels' headers (Collections, Git, Environments, Load tests) and
+/// their icons, as ted's left panel.
+pub const HEADER_BUTTON_SIZE: f32 = 26.0;
+pub const HEADER_ICON_SIZE: f32 = 15.0;
+/// A gpui-kit `Button` sized in pixels draws its icon at this fraction of the size: a header
+/// dropdown button (Import, the Git menu) takes `HEADER_ICON_SIZE / BUTTON_ICON_SCALE`.
+pub const BUTTON_ICON_SCALE: f32 = 0.75;
 /// Width of the activity rail left of the sidebar.
 pub const RAIL_WIDTH: f32 = 48.0;
 /// Side length of an activity rail button.

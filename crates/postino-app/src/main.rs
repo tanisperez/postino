@@ -248,7 +248,11 @@ fn remember_window_size(
         width: opened.width.into(),
         height: opened.height.into(),
         maximized: false,
+        sidebar_width: None,
     })));
+    if let Some(width) = saved.and_then(|saved| saved.sidebar_width) {
+        view.update(cx, |view, _| view.set_sidebar_width(width));
+    }
 
     let resized = last.clone();
     view.update(cx, |_, cx| {
@@ -269,8 +273,15 @@ fn remember_window_size(
         })
         .detach();
     });
-    cx.on_window_closed(move |_, _| state::window::save(&last.get()))
-        .detach();
+    let closing = view.downgrade();
+    cx.on_window_closed(move |cx, _| {
+        let mut state = last.get();
+        if let Some(view) = closing.upgrade() {
+            state.sidebar_width = Some(view.read(cx).sidebar_width().round());
+        }
+        state::window::save(&state)
+    })
+    .detach();
 }
 
 /// The size that opens the window as it is now, so it neither grows nor shrinks on every run. The

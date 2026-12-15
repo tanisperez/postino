@@ -39,7 +39,7 @@ use crate::state::git_log::Detail;
 use crate::state::locale::plural;
 use crate::state::number::format_integer;
 use crate::state::settings::GitDiffMode;
-use crate::theme::metrics::{RAIL_WIDTH, SIDEBAR_WIDTH};
+use crate::theme::metrics::RAIL_WIDTH;
 use crate::theme::{Palette, PaletteExt, PostinoColors};
 use crate::views::components::{
     ConfirmDialog, EmptyState, NeutralButtonExt, SecondaryButton, SegmentedControl, SegmentedItem,
@@ -380,7 +380,7 @@ impl AppView {
     /// when it shows.
     fn diff_area_width(&self, window: &Window) -> f32 {
         let sidebar = if self.nav.sidebar_visible() {
-            SIDEBAR_WIDTH
+            self.sidebar_width()
         } else {
             0.0
         };

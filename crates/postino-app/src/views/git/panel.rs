@@ -26,7 +26,7 @@ use crate::state::git_sync::{can_commit, can_write_message, staged_secrets};
 use crate::state::locale::plural;
 use crate::state::number::format_integer;
 use crate::state::settings::{GitCommitAction, SettingsCategory};
-use crate::theme::metrics::ICON_BUTTON_HEADER;
+use crate::theme::metrics::{BUTTON_ICON_SCALE, HEADER_BUTTON_SIZE, HEADER_ICON_SIZE};
 use crate::theme::{Palette, PaletteExt};
 use telaio_ui::components::{CheckState, TextArea, TriCheckbox};
 
@@ -150,7 +150,8 @@ impl AppView {
         let refresh = {
             let weak = weak.clone();
             IconButton::new("git-refresh", IconName::RefreshCw)
-                .box_size(ICON_BUTTON_HEADER)
+                .box_size(HEADER_BUTTON_SIZE)
+                .icon_size(HEADER_ICON_SIZE)
                 .tooltip(t!("git.panel.refresh"))
                 .on_click(move |_, _, cx| {
                     let _ = weak.update(cx, |view, cx| view.refresh_git_status(cx));
@@ -166,7 +167,8 @@ impl AppView {
         let discard = {
             let weak = weak.clone();
             IconButton::new("git-discard-all", IconName::Undo2)
-                .box_size(ICON_BUTTON_HEADER)
+                .box_size(HEADER_BUTTON_SIZE)
+                .icon_size(HEADER_ICON_SIZE)
                 .tooltip(t!("git.panel.discard_all"))
                 .disabled(all_paths.is_empty())
                 .on_click(move |_, window, cx| {
@@ -184,7 +186,8 @@ impl AppView {
         let grouping = {
             let weak = weak.clone();
             IconButton::new("git-grouping", icon)
-                .box_size(ICON_BUTTON_HEADER)
+                .box_size(HEADER_BUTTON_SIZE)
+                .icon_size(HEADER_ICON_SIZE)
                 .tooltip(tooltip)
                 .on_click(move |_, _, cx| {
                     let _ = weak.update(cx, |view, cx| {
@@ -197,7 +200,8 @@ impl AppView {
         let log = {
             let weak = weak.clone();
             IconButton::new("git-log", IconName::GitGraph)
-                .box_size(ICON_BUTTON_HEADER)
+                .box_size(HEADER_BUTTON_SIZE)
+                .icon_size(HEADER_ICON_SIZE)
                 .tooltip(t!("git.panel.log"))
                 .on_click(move |_, window, cx| {
                     let _ = weak.update(cx, |view, cx| view.open_git_log(None, window, cx));
@@ -212,9 +216,10 @@ impl AppView {
             .map(|failure| failure.output.clone().into());
         let more = Button::new("git-more")
             .neutral_ghost(cx, palette.fg_muted)
+            .with_size(px(HEADER_ICON_SIZE / BUTTON_ICON_SCALE))
             .icon(Icon::new(IconName::Ellipsis))
-            .w(px(ICON_BUTTON_HEADER))
-            .h(px(ICON_BUTTON_HEADER))
+            .w(px(HEADER_BUTTON_SIZE))
+            .h(px(HEADER_BUTTON_SIZE))
             .tooltip(t!("git.panel.more"))
             .open_on_click().dropdown_menu(move |menu, _, _| {
                 let item = |label: Cow<'static, str>, action: fn(&mut AppView, &mut Window, &mut Context<AppView>)| {

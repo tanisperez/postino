@@ -20,6 +20,9 @@ pub struct WindowState {
     pub height: f32,
     #[serde(default)]
     pub maximized: bool,
+    /// The width of the sidebar, `None` until it is first saved.
+    #[serde(default)]
+    pub sidebar_width: Option<f32>,
 }
 
 /// Whether `width` x `height` is a size a window can have. A minimized window on Windows reports
@@ -93,6 +96,7 @@ mod tests {
             width,
             height,
             maximized: false,
+            sidebar_width: None,
         }
     }
 
@@ -104,6 +108,7 @@ mod tests {
             width: 1100.5,
             height: 700.0,
             maximized: true,
+            sidebar_width: Some(360.0),
         };
         write(dir.path(), &saved);
         assert_eq!(read(dir.path()), Some(saved));

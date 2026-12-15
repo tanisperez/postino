@@ -12,7 +12,7 @@ use rust_i18n::t;
 use crate::state::load_panel::{
     RunDot, RunEntry, TargetRow, TargetRowKind, meta_text, run_entries,
 };
-use crate::theme::metrics::{ICON_BUTTON_HEADER, RADIUS_SM};
+use crate::theme::metrics::{HEADER_BUTTON_SIZE, HEADER_ICON_SIZE, RADIUS_SM};
 use crate::theme::{Palette, PaletteExt};
 use crate::views::components::{IconButton, MethodBadge, PrimaryButton, SectionLabel, TreeRow};
 
@@ -44,7 +44,8 @@ impl AppView {
             .child(SectionLabel::new(t!("navigation.load.title")))
             .child(
                 IconButton::new("new-load-test-header", IconName::Plus)
-                    .box_size(ICON_BUTTON_HEADER)
+                    .box_size(HEADER_BUTTON_SIZE)
+                    .icon_size(HEADER_ICON_SIZE)
                     .tooltip(t!("navigation.load.new"))
                     .on_click({
                         let weak = weak.clone();

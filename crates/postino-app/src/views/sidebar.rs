@@ -29,8 +29,8 @@ use crate::actions::{DeleteSelectedEntry, RenameSelectedEntry};
 use crate::state;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{
-    ICON_BUTTON_HEADER, INPUT_PADDING_X, MODAL_WIDTH_DEFAULT, RADIUS_MD, RADIUS_SM,
-    SIDEBAR_FILTER_HEIGHT, TREE_ROW_HEIGHT,
+    HEADER_BUTTON_SIZE, HEADER_ICON_SIZE, INPUT_PADDING_X, MODAL_WIDTH_DEFAULT, RADIUS_MD,
+    RADIUS_SM, SIDEBAR_FILTER_HEIGHT, TREE_ROW_HEIGHT,
 };
 use crate::views::components::{
     ConfirmDialog, IconButton, MethodBadge, ModalPlacement, PrimaryButton, SecondaryButton,
@@ -384,7 +384,8 @@ fn render_header(
                 .gap(px(2.0))
                 .child(
                     IconButton::new("new-request-root", IconName::Plus)
-                        .box_size(ICON_BUTTON_HEADER)
+                        .box_size(HEADER_BUTTON_SIZE)
+                        .icon_size(HEADER_ICON_SIZE)
                         .tooltip(t!("common.new_request"))
                         .disabled(!has_workspace)
                         .on_click({
@@ -396,7 +397,8 @@ fn render_header(
                 )
                 .child(
                     IconButton::new("new-folder-root", gpui_kit::assets::IconName::FolderPlus)
-                        .box_size(ICON_BUTTON_HEADER)
+                        .box_size(HEADER_BUTTON_SIZE)
+                        .icon_size(HEADER_ICON_SIZE)
                         .tooltip(t!("common.new_folder"))
                         .disabled(!has_workspace)
                         .on_click({
@@ -409,7 +411,8 @@ fn render_header(
                 .child(import_menu)
                 .child(
                     IconButton::new("refresh-collections", IconName::RefreshCw)
-                        .box_size(ICON_BUTTON_HEADER)
+                        .box_size(HEADER_BUTTON_SIZE)
+                        .icon_size(HEADER_ICON_SIZE)
                         .tooltip(t!("shell.sidebar.refresh"))
                         .disabled(!has_workspace)
                         .on_click({
