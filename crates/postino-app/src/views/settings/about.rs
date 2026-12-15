@@ -51,11 +51,12 @@ pub(super) fn render_about(
     pane: &AboutPane,
 ) -> Vec<AnyElement> {
     vec![
-        telaio_app::about::header(
+        telaio_app::about::header_with_logo(
             &display_identity(),
             &pane.info.platform,
             palette,
             mono_font_family,
+            crate::views::logo::app_logo(telaio_app::about::LOGO_SIZE).into_any_element(),
         ),
         render_whats_new(weak.clone()),
         render_updates(weak, palette, mono_font_family, pane),
