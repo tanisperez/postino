@@ -12,6 +12,8 @@
 //! `success`, the PATCH method color (a violet), `info`, `warning` and `fg_muted`, which are
 //! legible in both themes. The first three are the design's.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -71,7 +73,9 @@ const DETAIL_MAX: f32 = 620.0;
 /// The height of the filter bar and of the column titles.
 const FILTER_BAR_HEIGHT: f32 = 44.0;
 const TITLES_HEIGHT: f32 = 28.0;
-const SEARCH_WIDTH: f32 = 220.0;
+const SEARCH_WIDTH: f32 = 200.0;
+/// The width of the Author and Path filters, whose placeholder is their name.
+const FILTER_PILL_WIDTH: f32 = 96.0;
 /// The default widths of the Author, Date and Commit columns, which the user can drag.
 const AUTHOR_WIDTH: f32 = 110.0;
 const DATE_WIDTH: f32 = 96.0;
@@ -86,7 +90,18 @@ const PILL_MIN_WIDTH: f32 = 72.0;
 /// The value of the Branch filter's "every branch" option; no ref name can hold a NUL.
 const ALL_BRANCHES: &str = "\u{0}all";
 /// The width of the Branch filter's select.
-const BRANCH_SELECT_WIDTH: f32 = 200.0;
+const BRANCH_SELECT_WIDTH: f32 = 160.0;
+/// The narrowest the commits column gets before the branch column folds, then the detail
+/// column narrows (#275).
+const COMMITS_MIN: f32 = 480.0;
+/// The width of the folded branch column: a strip with the button that opens it.
+const BRANCH_STRIP_WIDTH: f32 = 36.0;
+/// Below this width of the commits column the Author and Date columns hide, and below
+/// [`HASH_COLUMN_MIN`] the Commit column too, rather than show cut titles.
+const META_COLUMNS_MIN: f32 = 620.0;
+const HASH_COLUMN_MIN: f32 = 420.0;
+/// The widest a ref badge of a commit gets; a longer name ends with an ellipsis.
+const REF_BADGE_MAX: f32 = 120.0;
 /// How long the filter bar waits after the last keystroke before it reads the log again.
 const FILTER_DEBOUNCE: Duration = Duration::from_millis(350);
 /// The next page is asked for when the visible rows get this close to the end of the list.
@@ -126,6 +141,17 @@ pub(crate) struct LogView {
     /// The wait after a keystroke in the filter bar; replacing it drops the previous wait.
     debounce: Option<Task<()>>,
     column: BranchColumn,
+    /// The sizes of the branch, commits and detail columns.
+    layout: Entity<ResizableState>,
+    /// The width of the whole tab in the last frame, measured by a canvas; zero until then.
+    width: Rc<Cell<f32>>,
+    /// The widths the user gave the branch and detail columns, kept while one is folded or
+    /// narrowed to make room for the commits.
+    branch_width: f32,
+    detail_width: f32,
+    /// The user opened the folded branch column; it stays open until the window is wide enough
+    /// for it anyway, or the user folds it again.
+    branches_opened: bool,
 }
 
 impl LogView {
@@ -134,12 +160,8 @@ impl LogView {
             cx.new(|cx| InputState::new(window, cx).placeholder(placeholder))
         };
         let search = input(window, cx, t!("git_log.search").into_owned());
-        let author = input(window, cx, t!("git_log.filter.any").into_owned());
-        let path = input(
-            window,
-            cx,
-            t!("git_log.filter.path_placeholder").into_owned(),
-        );
+        let author = input(window, cx, t!("git_log.filter.author").into_owned());
+        let path = input(window, cx, t!("git_log.filter.path").into_owned());
         let branch_filter = input(window, cx, t!("git_log.filter_branches").into_owned());
         // Typing reads the log again once the user pauses; Enter reads it right away.
         for state in [&search, &author, &path] {
@@ -179,6 +201,11 @@ impl LogView {
             synced_branch: None,
             debounce: None,
             column: BranchColumn::default(),
+            layout: cx.new(|_| ResizableState::default()),
+            width: Rc::new(Cell::new(0.0)),
+            branch_width: BRANCH_COLUMN_WIDTH,
+            detail_width: DETAIL_WIDTH,
+            branches_opened: false,
         }
     }
 }
@@ -241,8 +268,8 @@ impl AppView {
         };
         for (input, key) in [
             (&view.search, "git_log.search"),
-            (&view.author, "git_log.filter.any"),
-            (&view.path, "git_log.filter.path_placeholder"),
+            (&view.author, "git_log.filter.author"),
+            (&view.path, "git_log.filter.path"),
             (&view.branch_filter, "git_log.filter_branches"),
         ] {
             input.update(cx, |state, cx| state.set_placeholder(t!(key), window, cx));
@@ -590,38 +617,117 @@ impl AppView {
             &branch_text,
             snapshot.filter.branch.as_deref(),
         );
+        // Remember the widths the user drags the side columns to, but not a width the layout
+        // forces on them: a folded branch column measures zero, a narrowed detail its limit.
+        let layout = view.layout.read(cx);
+        if layout.is_resizing()
+            && let [branches, _, detail] = layout.sizes().as_slice()
+        {
+            let (branches, detail) = (f32::from(*branches), f32::from(*detail));
+            if branches >= BRANCH_COLUMN_MIN {
+                view.branch_width = branches;
+            }
+            if detail >= DETAIL_MIN {
+                view.detail_width = detail;
+            }
+        }
+        let fit = fit_columns(
+            view.width.get(),
+            view.branch_width,
+            view.detail_width,
+            view.branches_opened,
+        );
+        if fit.fits {
+            view.branches_opened = false;
+        }
         let Some(view) = self.git_tasks.log_view.as_ref() else {
             return div().into_any_element();
         };
 
+        let width = view.width.clone();
+        let measure = canvas(
+            move |bounds, window, _| {
+                let measured = f32::from(bounds.size.width);
+                if (width.get() - measured).abs() > 0.5 {
+                    width.set(measured);
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        let strip = (!fit.branches).then(|| {
+            let weak = cx.weak_entity();
+            v_flex()
+                .flex_none()
+                .w(px(BRANCH_STRIP_WIDTH))
+                .h_full()
+                .items_center()
+                .pt(px(8.0))
+                .border_r_1()
+                .border_color(palette.border)
+                .bg(palette.surface)
+                .child(
+                    IconButton::new("git-log-show-branches", IconName::PanelLeftOpen)
+                        .tooltip(t!("git_log.show_branches"))
+                        .on_click(move |_, _, cx| {
+                            let _ = weak.update(cx, |view, cx| {
+                                if let Some(log) = view.git_tasks.log_view.as_mut() {
+                                    log.branches_opened = true;
+                                }
+                                cx.notify();
+                            });
+                        }),
+                )
+        });
+
         // The branch and detail columns resize like the sidebar and keep their width when the
-        // window or the sidebar changes (`fixed`); the commits take the rest.
+        // window or the sidebar changes (`fixed`); the commits take the rest. When the window
+        // is too narrow for at least `COMMITS_MIN` of commits, the branch column folds into a
+        // strip and then the detail narrows (#275).
         // `h_resizable` sizes itself with `size_full()`, so its parent must have a real size.
-        div()
+        h_flex()
+            .relative()
             .size_full()
             .bg(palette.bg)
+            .child(measure)
+            .children(strip)
             .child(
-                h_resizable("git-log-layout")
-                    .child(
-                        resizable_panel()
-                            .size(px(BRANCH_COLUMN_WIDTH))
-                            .size_range(px(BRANCH_COLUMN_MIN)..px(BRANCH_COLUMN_MAX))
-                            .fixed()
-                            .flex_none()
-                            .child(self.render_log_branches(view, branch_rows, &palette, cx)),
-                    )
-                    .child(
-                        resizable_panel()
-                            .child(self.render_log_center(view, &snapshot, &palette, cx)),
-                    )
-                    .child(
-                        resizable_panel()
-                            .size(px(DETAIL_WIDTH))
-                            .size_range(px(DETAIL_MIN)..px(DETAIL_MAX))
-                            .fixed()
-                            .flex_none()
-                            .child(self.render_log_detail(view, &snapshot, &palette, cx)),
-                    ),
+                div().flex_1().min_w_0().h_full().child(
+                    h_resizable("git-log-layout")
+                        .with_state(&view.layout)
+                        .child(
+                            resizable_panel()
+                                .visible(fit.branches)
+                                .size(px(BRANCH_COLUMN_WIDTH))
+                                .size_range(px(BRANCH_COLUMN_MIN)..px(BRANCH_COLUMN_MAX))
+                                .fixed()
+                                .flex_none()
+                                .child(self.render_log_branches(
+                                    view,
+                                    branch_rows,
+                                    !fit.fits,
+                                    &palette,
+                                    cx,
+                                )),
+                        )
+                        .child(resizable_panel().child(self.render_log_center(
+                            view,
+                            &snapshot,
+                            fit.commits,
+                            &palette,
+                            cx,
+                        )))
+                        .child(
+                            resizable_panel()
+                                .size(px(DETAIL_WIDTH))
+                                .size_range(px(DETAIL_MIN)..px(fit.detail_max))
+                                .fixed()
+                                .flex_none()
+                                .child(self.render_log_detail(view, &snapshot, &palette, cx)),
+                        ),
+                ),
             )
             .into_any_element()
     }
@@ -631,6 +737,7 @@ impl AppView {
         &self,
         view: &LogView,
         rows: Arc<Vec<LogBranchRow>>,
+        can_fold: bool,
         palette: &Palette,
         cx: &Context<Self>,
     ) -> AnyElement {
@@ -656,14 +763,37 @@ impl AppView {
             .border_r_1()
             .border_color(palette.border)
             .bg(palette.surface)
-            .child(div().px(px(4.0)).pb(px(6.0)).child(pill_input(
-                "git-log-branch-filter",
-                Some(IconName::ListFilter),
-                None,
-                &view.branch_filter,
-                None,
-                palette,
-            )))
+            .child(
+                h_flex()
+                    .w_full()
+                    .px(px(4.0))
+                    .pb(px(6.0))
+                    .gap(px(4.0))
+                    .items_center()
+                    .child(pill_input(
+                        "git-log-branch-filter",
+                        Some(IconName::ListFilter),
+                        &view.branch_filter,
+                        None,
+                        palette,
+                    ))
+                    // Opened by hand in a narrow window: the user can fold it again.
+                    .when(can_fold, |bar| {
+                        let weak = cx.weak_entity();
+                        bar.child(
+                            IconButton::new("git-log-hide-branches", IconName::PanelLeftClose)
+                                .tooltip(t!("git_log.hide_branches"))
+                                .on_click(move |_, _, cx| {
+                                    let _ = weak.update(cx, |view, cx| {
+                                        if let Some(log) = view.git_tasks.log_view.as_mut() {
+                                            log.branches_opened = false;
+                                        }
+                                        cx.notify();
+                                    });
+                                }),
+                        )
+                    }),
+            )
             .child(list)
             .child(
                 div()
@@ -682,6 +812,7 @@ impl AppView {
         &self,
         view: &LogView,
         snapshot: &TabSnapshot,
+        commits_width: f32,
         palette: &Palette,
         cx: &Context<Self>,
     ) -> AnyElement {
@@ -710,8 +841,9 @@ impl AppView {
                 .description(text)
                 .into_any_element()
         } else {
-            self.render_log_rows(view, snapshot, palette, cx)
+            self.render_log_rows(view, snapshot, commits_width, palette, cx)
         };
+        let (show_meta, show_hash) = shown_columns(commits_width);
 
         let left = if snapshot.show_graph {
             snapshot.graph_width
@@ -788,21 +920,26 @@ impl AppView {
                     .truncate()
                     .child(t!("git_log.col.subject")),
             )
-            .child(
-                sized_title(0, t!("git_log.col.author").into_owned(), author_width)
-                    .flex_shrink(1.0)
-                    .min_w_0(),
-            )
-            .child(
-                sized_title(1, t!("git_log.col.date").into_owned(), date_width)
-                    .flex_shrink(1.0)
-                    .min_w_0(),
-            )
-            .child(sized_title(
-                2,
-                t!("git_log.col.commit").into_owned(),
-                hash_width,
-            ));
+            .when(show_meta, |titles| {
+                titles
+                    .child(
+                        sized_title(0, t!("git_log.col.author").into_owned(), author_width)
+                            .flex_shrink(1.0)
+                            .min_w_0(),
+                    )
+                    .child(
+                        sized_title(1, t!("git_log.col.date").into_owned(), date_width)
+                            .flex_shrink(1.0)
+                            .min_w_0(),
+                    )
+            })
+            .when(show_hash, |titles| {
+                titles.child(sized_title(
+                    2,
+                    t!("git_log.col.commit").into_owned(),
+                    hash_width,
+                ))
+            });
 
         v_flex()
             .size_full()
@@ -849,8 +986,8 @@ impl AppView {
                     });
                 })
         };
-        // Wraps when the commits column is narrow (a small window with the sidebar open), so
-        // the author and path filters and Refresh stay reachable instead of clipped (#275).
+        // Wraps only when even the short filters do not fit, so the author and path filters
+        // and Refresh stay reachable instead of clipped (#275).
         h_flex()
             .flex_none()
             .flex_wrap()
@@ -865,7 +1002,6 @@ impl AppView {
             .child(pill_input(
                 "git-log-search",
                 Some(IconName::Search),
-                None,
                 &view.search,
                 Some(SEARCH_WIDTH),
                 palette,
@@ -874,17 +1010,15 @@ impl AppView {
             .child(pill_input(
                 "git-log-author",
                 None,
-                Some(t!("git_log.filter.author").into_owned()),
                 &view.author,
-                Some(AUTHOR_WIDTH + 70.0),
+                Some(FILTER_PILL_WIDTH),
                 palette,
             ))
             .child(pill_input(
                 "git-log-path",
                 None,
-                Some(t!("git_log.filter.path").into_owned()),
                 &view.path,
-                Some(AUTHOR_WIDTH + 50.0),
+                Some(FILTER_PILL_WIDTH),
                 palette,
             ))
             .child(div().flex_none().child(refresh))
@@ -896,6 +1030,7 @@ impl AppView {
         &self,
         view: &LogView,
         snapshot: &TabSnapshot,
+        commits_width: f32,
         palette: &Palette,
         cx: &Context<Self>,
     ) -> AnyElement {
@@ -909,6 +1044,7 @@ impl AppView {
             show_graph: snapshot.show_graph,
             graph_width: snapshot.graph_width,
             columns: view.columns,
+            shown: shown_columns(commits_width),
             weak: cx.weak_entity(),
         };
         let has_more = snapshot.has_more;
@@ -1336,7 +1472,6 @@ fn with_scrollbar<H: ScrollbarHandle + Clone>(content: AnyElement, handle: &H) -
 fn pill_input(
     id: &'static str,
     icon: Option<IconName>,
-    label: Option<String>,
     state: &Entity<InputState>,
     width: Option<f32>,
     palette: &Palette,
@@ -1361,7 +1496,6 @@ fn pill_input(
         })
         .text_color(palette.fg_subtle)
         .children(icon.map(|icon| Icon::new(icon).small()))
-        .children(label.map(|label| div().flex_none().text_color(palette.fg_muted).child(label)))
         .child(
             edit_menu_area(state).flex_1().min_w_0().child(
                 Input::new(state)
@@ -1521,6 +1655,54 @@ fn checkout_target(reference: &LogBranchRef) -> CheckoutTarget {
 }
 
 /// What every commit row reads, cloned once per frame into the list's closure.
+/// How the log tab's columns share its width ([`fit_columns`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct ColumnFit {
+    /// The branch column, the side columns and the commits fit as the user sized them.
+    fits: bool,
+    /// The branch column shows; when not, a strip with the button that opens it does.
+    branches: bool,
+    /// The widest the detail column may be, so the commits keep [`COMMITS_MIN`].
+    detail_max: f32,
+    /// The width left for the commits column.
+    commits: f32,
+}
+
+/// How a log tab `width` wide lays out its columns (#275): the commits keep at least
+/// [`COMMITS_MIN`]. The branch column, `branch_width` wide, folds into a strip first, unless
+/// the user `opened` it; then the detail narrows from `detail_width` down to [`DETAIL_MIN`].
+/// A `width` of zero, not measured yet, fits.
+fn fit_columns(width: f32, branch_width: f32, detail_width: f32, opened: bool) -> ColumnFit {
+    if width <= 0.0 {
+        return ColumnFit {
+            fits: true,
+            branches: true,
+            detail_max: DETAIL_MAX,
+            commits: COMMITS_MIN,
+        };
+    }
+    let fits = width - branch_width - detail_width >= COMMITS_MIN;
+    let branches = fits || opened;
+    let left = if branches {
+        branch_width
+    } else {
+        BRANCH_STRIP_WIDTH
+    };
+    let detail_max = (width - left - COMMITS_MIN).clamp(DETAIL_MIN, DETAIL_MAX);
+    ColumnFit {
+        fits,
+        branches,
+        detail_max,
+        commits: width - left - detail_width.min(detail_max),
+    }
+}
+
+/// Whether the Author and Date columns, and the Commit column, show in a commits column
+/// `width` wide: they hide rather than show cut titles (#275).
+fn shown_columns(width: f32) -> (bool, bool) {
+    (width >= META_COLUMNS_MIN, width >= HASH_COLUMN_MIN)
+}
+
 struct RowContext {
     palette: Palette,
     colors: [Hsla; GRAPH_COLORS],
@@ -1530,6 +1712,8 @@ struct RowContext {
     graph_width: f32,
     /// The Author, Date and Commit widths of the column titles.
     columns: [f32; 3],
+    /// Whether the Author and Date columns show, and the Commit column ([`shown_columns`]).
+    shown: (bool, bool),
     weak: WeakEntity<AppView>,
 }
 
@@ -1555,7 +1739,14 @@ impl RowContext {
         let badges = row
             .badges
             .iter()
-            .map(|(badge, name)| ref_badge(*badge, name.clone(), palette, self.mono.clone()))
+            .enumerate()
+            .map(|(n, (badge, name))| {
+                let id = ElementId::NamedInteger(
+                    SharedString::from(format!("git-log-ref-{index}")),
+                    n as u64,
+                );
+                ref_badge(id, *badge, name.clone(), palette, self.mono.clone())
+            })
             .chain((row.hidden > 0).then(|| more_badge(row.hidden, palette, self.mono.clone())));
         let subject = h_flex()
             .flex_1()
@@ -1609,33 +1800,37 @@ impl RowContext {
             .when(!selected, |row| row.hover(move |style| style.bg(hover)))
             .children(graph)
             .child(subject)
-            .child(
-                div()
-                    .flex_shrink(1.0)
-                    .min_w_0()
-                    .w(px(self.columns[0]))
-                    .truncate()
-                    .text_color(palette.fg_muted)
-                    .child(commit.author_name.clone()),
-            )
-            .child(
-                div()
-                    .flex_shrink(1.0)
-                    .min_w_0()
-                    .w(px(self.columns[1]))
-                    .truncate()
-                    .text_color(palette.fg_muted)
-                    .child(relative_time(commit.date, now)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(self.columns[2]))
-                    .font_family(self.mono.clone())
-                    .text_size(px(12.0))
-                    .text_color(palette.fg_subtle)
-                    .child(commit.short.clone()),
-            )
+            .when(self.shown.0, |row| {
+                row.child(
+                    div()
+                        .flex_shrink(1.0)
+                        .min_w_0()
+                        .w(px(self.columns[0]))
+                        .truncate()
+                        .text_color(palette.fg_muted)
+                        .child(commit.author_name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_shrink(1.0)
+                        .min_w_0()
+                        .w(px(self.columns[1]))
+                        .truncate()
+                        .text_color(palette.fg_muted)
+                        .child(relative_time(commit.date, now)),
+                )
+            })
+            .when(self.shown.1, |row| {
+                row.child(
+                    div()
+                        .flex_none()
+                        .w(px(self.columns[2]))
+                        .font_family(self.mono.clone())
+                        .text_size(px(12.0))
+                        .text_color(palette.fg_subtle)
+                        .child(commit.short.clone()),
+                )
+            })
             .on_click({
                 let (weak, oid) = (weak.clone(), oid.clone());
                 move |_, _, cx| {
@@ -1679,7 +1874,13 @@ impl RowContext {
 
 /// A ref badge (design 4a): `HEAD` filled with the accent, a local branch tinted, a remote one
 /// outlined with a cloud, a tag tinted with the warning color.
-fn ref_badge(badge: RefBadge, name: String, palette: &Palette, mono: SharedString) -> AnyElement {
+fn ref_badge(
+    id: ElementId,
+    badge: RefBadge,
+    name: String,
+    palette: &Palette,
+    mono: SharedString,
+) -> AnyElement {
     let (color, background, ring, icon) = match badge {
         RefBadge::Head => (palette.accent_fg, palette.accent, None, IconName::GitBranch),
         RefBadge::Local => (
@@ -1696,8 +1897,12 @@ fn ref_badge(badge: RefBadge, name: String, palette: &Palette, mono: SharedStrin
         ),
         RefBadge::Tag => (palette.warning, palette.warning_subtle, None, IconName::Tag),
     };
+    // A long name ends with an ellipsis (#275); the tooltip has all of it.
+    let tooltip = SharedString::from(name.clone());
     h_flex()
+        .id(id)
         .flex_none()
+        .max_w(px(REF_BADGE_MAX))
         .h(px(18.0))
         .px(px(6.0))
         .gap(px(4.0))
@@ -1708,8 +1913,9 @@ fn ref_badge(badge: RefBadge, name: String, palette: &Palette, mono: SharedStrin
         .text_color(color)
         .bg(background)
         .when_some(ring, |badge, ring| badge.border_1().border_color(ring))
-        .child(Icon::new(icon).size(px(10.0)))
-        .child(name)
+        .child(Icon::new(icon).size(px(10.0)).flex_none())
+        .child(div().min_w_0().truncate().child(name))
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
         .into_any_element()
 }
 
@@ -1876,4 +2082,49 @@ fn file_row(
             let _ = weak.update(cx, |view, cx| view.open_log_file_diff(&oid, &clicked, cx));
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{COMMITS_MIN, DETAIL_MAX, DETAIL_MIN, fit_columns, shown_columns};
+
+    #[test]
+    fn a_wide_tab_keeps_every_column_as_sized() {
+        let fit = fit_columns(1400.0, 250.0, 340.0, false);
+        assert!(fit.fits && fit.branches);
+        assert_eq!(fit.commits, 810.0);
+        assert_eq!(fit.detail_max, DETAIL_MAX);
+    }
+
+    #[test]
+    fn the_branch_column_folds_first_then_the_detail_narrows() {
+        // 1400 x 900 with the sidebar open leaves about 1050 for the tab.
+        let fit = fit_columns(1050.0, 250.0, 340.0, false);
+        assert!(!fit.fits && !fit.branches);
+        assert_eq!(fit.commits, 1050.0 - 36.0 - 340.0);
+        // Narrower still: the detail gives way down to its minimum.
+        let fit = fit_columns(800.0, 250.0, 340.0, false);
+        assert_eq!(fit.detail_max, DETAIL_MIN.max(800.0 - 36.0 - COMMITS_MIN));
+        assert_eq!(fit.commits, 800.0 - 36.0 - fit.detail_max);
+    }
+
+    #[test]
+    fn branches_opened_by_hand_make_the_detail_give_way() {
+        let fit = fit_columns(1050.0, 250.0, 340.0, true);
+        assert!(!fit.fits && fit.branches);
+        assert_eq!(fit.detail_max, 1050.0 - 250.0 - COMMITS_MIN);
+        assert_eq!(fit.commits, COMMITS_MIN);
+    }
+
+    #[test]
+    fn an_unmeasured_tab_fits() {
+        assert!(fit_columns(0.0, 250.0, 340.0, false).branches);
+    }
+
+    #[test]
+    fn narrow_commits_hide_whole_columns() {
+        assert_eq!(shown_columns(700.0), (true, true));
+        assert_eq!(shown_columns(500.0), (false, true));
+        assert_eq!(shown_columns(400.0), (false, false));
+    }
 }

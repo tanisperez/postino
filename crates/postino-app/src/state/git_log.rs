@@ -201,6 +201,49 @@ pub struct DetailView {
     pub files: Vec<DetailFile>,
 }
 
+/// A commit body as the detail shows it (#275): the lines git wraps at 72 columns are joined
+/// into paragraphs, which the column wraps to its own width. A blank line still separates
+/// paragraphs, and a list item or an indented line (code, a quote of output) keeps its own line.
+pub fn reflow(body: &str) -> String {
+    let mut out = String::new();
+    let mut joinable = false;
+    for line in body.lines() {
+        let line = line.trim_end();
+        if line.is_empty() {
+            if !out.is_empty() && !out.ends_with("\n\n") {
+                out.push_str("\n\n");
+            }
+            joinable = false;
+            continue;
+        }
+        let own_line = starts_list_item(line) || line.starts_with([' ', '\t']);
+        if joinable && !own_line {
+            out.push(' ');
+            out.push_str(line.trim_start());
+        } else {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(line);
+        }
+        // The line after indented text stays on its own line too.
+        joinable = !line.starts_with([' ', '\t']);
+    }
+    out.trim_end().to_string()
+}
+
+/// Whether `line` starts a list item: `- `, `* `, `+ `, `1. ` or `1) `.
+fn starts_list_item(line: &str) -> bool {
+    if ["- ", "* ", "+ "]
+        .iter()
+        .any(|marker| line.starts_with(marker))
+    {
+        return true;
+    }
+    let digits = line.chars().take_while(char::is_ascii_digit).count();
+    digits > 0 && (line[digits..].starts_with(". ") || line[digits..].starts_with(") "))
+}
+
 impl DetailView {
     /// The detail of `detail`. `prefix` is the workspace's place in the repository and `methods`
     /// the workspace requests' methods by id ([`request_methods`]).
@@ -248,7 +291,7 @@ impl DetailView {
                 .collect(),
             oid: detail.oid,
             subject: subject.to_string(),
-            body: body.to_string(),
+            body: reflow(body),
             author: detail.author_name,
             date: detail.date,
             files,
@@ -1128,7 +1171,7 @@ mod tests {
         let methods = HashMap::from([("auth/refresh.postino".to_string(), Method::Post)]);
         let view = DetailView::new(detail, "tests", &methods);
         assert_eq!(view.subject, "Add refresh");
-        assert_eq!(view.body, "Stores the token.\nSecond line.");
+        assert_eq!(view.body, "Stores the token. Second line.");
         assert_eq!(view.short, "a41c9e2");
         assert_eq!(view.parents[0].short, "9b3f0d1");
         let request = &view.files[0];
@@ -1141,6 +1184,17 @@ mod tests {
         assert_eq!(outside.path, "README.md");
         assert_eq!(outside.method, None);
         assert_eq!(outside.name, "README.md");
+    }
+
+    #[test]
+    fn reflow_joins_wrapped_lines_and_keeps_paragraphs_and_lists() {
+        let body = "An integration test checks that token parameters reach\nthe grant and the refresh forms.\n\nIt covers:\n- the grant\n- the refresh,\n  twice\n2) and more\n\n    cargo test\n    -p oauth\nDone.";
+        assert_eq!(
+            reflow(body),
+            "An integration test checks that token parameters reach the grant and the refresh forms.\n\nIt covers:\n- the grant\n- the refresh,\n  twice\n2) and more\n\n    cargo test\n    -p oauth\nDone."
+        );
+        assert_eq!(reflow("One\n\n\n\nTwo\n"), "One\n\nTwo");
+        assert_eq!(reflow(""), "");
     }
 
     #[test]
