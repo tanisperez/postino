@@ -47,8 +47,10 @@ mod tests {
     #[test]
     fn the_master_icon_has_the_size_the_logo_replaces() {
         // `replacen` changes the first match: the root element's, before the tile's.
-        assert!(SVG.starts_with(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\""
-        ));
+        assert!(
+            SVG.starts_with(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"256\" height=\"256\""
+            )
+        );
     }
 }
