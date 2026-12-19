@@ -82,7 +82,7 @@ pub(crate) fn open_new_workspace_dialog(
     });
     let git = view
         .upgrade()
-        .and_then(|view| view.read(cx).git.availability.git().cloned());
+        .and_then(|view| view.read(cx).git.read(cx).state.availability.git().cloned());
     let location = state::new_workspace::default_location_for_user();
     let form = cx.new(|_| NewWorkspaceForm {
         name: name.clone(),
@@ -413,7 +413,9 @@ fn confirm(
     if let (Some(git), true, false) = (git, init_git, inside_repo) {
         // `git init` takes a few milliseconds, and the workspace must be a repository before it
         // opens, so the Source Control panel finds it. A failure keeps the workspace, without git.
-        if let Err(error) = crate::views::git::init_with_gitignore(&git, &target) {
+        if let Err(error) =
+            telaio_git_ui::init_with_gitignore(&git, &target, crate::views::git::GITIGNORE)
+        {
             log::warn!("git init in the new workspace failed: {error}");
         }
     }

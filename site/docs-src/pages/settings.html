@@ -49,21 +49,20 @@ description: Every Postino setting: language, theme, fonts, the What's new tab, 
 
 <h2 id="git">Git</h2>
 <p>The settings of the <a href="git.html">Git integration</a>.</p>
-<h3>Git executable</h3>
-<p>Leave it on <strong>Auto-detect</strong> (default) to use the <code>git</code> found in your <code>PATH</code> (on Windows, for a workspace inside WSL, the git of its distribution), or pick a binary with <strong>Browse…</strong>; choosing <strong>Auto-detect</strong> in the list goes back to searching. <strong>Detect again</strong> looks for git again, for example after installing it. Below, Postino shows what it found, such as <em>git version 2.47.1 · Postino needs 2.30 or later</em>, or <em>git version 2.43.0 (WSL: Ubuntu-24.04)</em> for the git of a WSL distribution (see <a href="git.html#wsl">Projects inside WSL</a>), or why git cannot be used: not found, the Xcode Command Line Tools are missing (macOS), the version is older than 2.30, or git failed to run. When git is not available, a <strong>How to install Git</strong> link opens <a href="git.html#installing-git">Installing Git</a>.</p>
 <div class="table"><table>
-    <thead><tr><th>Setting</th><th>Default</th><th>Options</th></tr></thead>
+    <thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
     <tbody>
-        <tr><td>Fetch automatically</td><td>On</td><td>Keeps the ahead and behind counts current when you come back to the window. It fetches when the window regains focus, at most once every 5 minutes, with no timer, and never merges.</td></tr>
-        <tr><td>Pull strategy (section <strong>Pull</strong>)</td><td>Follow git config</td><td>Follow git config uses <code>pull.rebase</code> and <code>pull.ff</code>, and merges when they are not set. Merge. Rebase.</td></tr>
-        <tr><td>Default commit action</td><td>Commit</td><td>What <kbd>Ctrl</kbd> <kbd>Enter</kbd> does in the commit message: Commit, or Commit and Push.</td></tr>
-        <tr><td>Block commits with secrets (section <strong>Safety</strong>)</td><td>On</td><td>Stops the commit when a <code>.local.env</code> file is included.</td></tr>
-        <tr><td>Confirm before discarding changes (section <strong>Safety</strong>)</td><td>On</td><td>Discarded changes can't be recovered.</td></tr>
+        <tr><td>Git</td><td>System</td><td>The git executable the <a href="git.html">Git integration</a> runs: the one on the <code>PATH</code> (on Windows, for a workspace inside WSL, the git of its distribution, see <a href="git.html#wsl">Projects inside WSL</a>), or one picked with <strong>Browse…</strong>. The line under it says which version was found, and the distribution for the git of WSL, or why git cannot be used, with a link to <a href="git.html#installing-git">Installing Git</a>. <strong>Detect again</strong> looks for it again, after you install git for example.</td></tr>
+        <tr><td>Fetch automatically</td><td>On</td><td>Fetches when you come back to the window, at most every five minutes, so the status bar shows the commits to pull. It never merges.</td></tr>
+        <tr><td>Confirm before pushing</td><td>On</td><td>Whether Push and Commit and push list the commits about to leave and ask first.</td></tr>
+        <tr><td>Pull strategy</td><td>Follow git config</td><td>How Pull joins the remote commits with yours: as your git configuration says (<code>pull.rebase</code> and <code>pull.ff</code>, merging when they are not set), always merge, or always rebase.</td></tr>
+        <tr><td>Confirm before discarding changes</td><td>On</td><td>Whether discarding changes asks first. Discarded changes cannot be recovered.</td></tr>
+        <tr><td>Ctrl+Enter in the message</td><td>Commit</td><td>What <kbd>Ctrl</kbd> <kbd>Enter</kbd> does in the commit message: commit, or commit and push.</td></tr>
+        <tr><td>Block commits with secrets (section <strong>Security</strong>)</td><td>On</td><td>Stops the commit while a <code>.local.env</code> file is checked.</td></tr>
+        <tr><td>Commit author</td><td></td><td>Who the commits are made as, from git's <code>user.name</code> and <code>user.email</code> for the open workspace's repository, or <em>Not configured</em>. Read only: change it with <code>git config</code>.</td></tr>
     </tbody>
 </table></div>
-<p>The branches you star in the <a href="git.html#branches">branch menu</a> are saved as <code>git_favorite_branches</code> in <code>settings.toml</code>, a list of names such as <code>["main", "origin/release"]</code> shared by every repository. It has no row in the Settings window and is left out of the file when empty.</p>
 <p>Whether the <a href="oauth.html#profile-settings">Profile settings</a> of the OAuth 2.0 Auth tab are unfolded is saved as <code>oauth_profile_settings_open</code> in <code>settings.toml</code>, <code>false</code> by default. It has no row in the Settings window.</p>
-<p><strong>Commit author</strong> is read only. It shows the <code>user.name</code> and <code>user.email</code> that git config gives the open workspace's repository, or <em>Not configured</em> when there is no repository or no author. Change it with <code>git config</code>.</p>
 
 <h2>Advanced</h2>
 <h3>Logging</h3>
@@ -111,12 +110,12 @@ max_response_mb = 20                  # 1 to 1000
 log_level = "info"                    # off, error, warn, info, debug, trace
 check_updates = true                  # only used by builds with an updater
 show_whats_new = true                 # open the What's new tab once after an update
-# git_executable = "/usr/bin/git"     # absent: auto-detect from PATH
+# git_executable = "/usr/bin/git"     # absent: the git on the PATH
 git_fetch_automatically = true        # fetch when the window regains focus, every 5 minutes at most
 git_pull = "follow_config"            # follow_config, merge, rebase
 git_commit_action = "commit"          # commit, commit_and_push
+git_confirm_push = true               # ask before pushing
 git_block_secrets = true              # block commits that include a .local.env file
 git_confirm_discard = true            # ask before discarding changes
-git_diff_mode = "split"              # diff tab layout: split, unified or request, set from its toolbar
-git_favorite_branches = ["main"]      # branches starred in the branch menu, absent when empty
+git_diff_mode = "split"               # diff tab layout: split, unified or request, set from its toolbar
 ```

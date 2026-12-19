@@ -1,12 +1,14 @@
 //! The size of the main window, remembered between sessions in `<config dir>/postino/window.toml`,
-//! next to the settings (#214). Only the size and whether it was maximized: the position is left
-//! to the window manager (Wayland does not allow choosing it). Reading or writing it never
+//! next to the settings (#214). Only the size, whether it was maximized, the sidebar and how the
+//! Git history tab was left: the position is left to the window manager (Wayland does not allow
+//! choosing it). Reading or writing it never
 //! interrupts the user: errors are only logged.
 
 use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use telaio_git_ui::HistoryLayout;
 
 use super::config::config_dir;
 
@@ -23,6 +25,9 @@ pub struct WindowState {
     /// The width of the sidebar, `None` until it is first saved.
     #[serde(default)]
     pub sidebar_width: Option<f32>,
+    /// How the Git history tab's panes and columns were left (#315), `None` until first changed.
+    #[serde(default)]
+    pub history: Option<HistoryLayout>,
 }
 
 /// Whether `width` x `height` is a size a window can have. A minimized window on Windows reports
@@ -49,10 +54,23 @@ pub fn load() -> Option<WindowState> {
     read(&config_dir()?)
 }
 
-/// Saves the window. Runs once, when it closes.
+/// Saves the window. Runs once, when it closes. The history's layout is the one saved last
+/// ([`save_history`]), not the one the window opened with.
 pub fn save(state: &WindowState) {
     if let Some(base) = config_dir() {
-        write(&base, state);
+        let history = read(&base).and_then(|saved| saved.history);
+        write(&base, &WindowState { history, ..*state });
+    }
+}
+
+/// Saves how the Git history tab was left, when a drag of a pane or a column ends. With no saved
+/// window yet, it waits for the window to close.
+pub fn save_history(layout: HistoryLayout) {
+    if let Some(base) = config_dir()
+        && let Some(mut state) = read(&base)
+    {
+        state.history = Some(layout);
+        write(&base, &state);
     }
 }
 
@@ -97,6 +115,7 @@ mod tests {
             height,
             maximized: false,
             sidebar_width: None,
+            history: None,
         }
     }
 
@@ -109,6 +128,7 @@ mod tests {
             height: 700.0,
             maximized: true,
             sidebar_width: Some(360.0),
+            history: Some(HistoryLayout::default()),
         };
         write(dir.path(), &saved);
         assert_eq!(read(dir.path()), Some(saved));

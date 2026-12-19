@@ -335,12 +335,6 @@ fn action_item(
 }
 
 /// `"Ctrl+\u{21b5}"` (`"Cmd+\u{21b5}"` on macOS), matching `main.rs`'s `SendActiveTab` binding.
-/// The branch menu shows it for "Create branch" too.
-pub fn send_shortcut_label() -> String {
-    send_shortcut()
-}
-
-/// See [`send_shortcut_label`].
 fn send_shortcut() -> String {
     format!("{MODIFIER_KEY}+\u{21b5}")
 }

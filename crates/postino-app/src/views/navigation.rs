@@ -78,7 +78,7 @@ impl AppView {
     pub(crate) fn render_rail(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let palette = cx.palette();
         let weak = cx.weak_entity();
-        let changes = self.git.change_count();
+        let changes = self.git.read(cx).state.change_count();
 
         v_flex()
             .flex_none()
@@ -169,7 +169,7 @@ impl AppView {
     ) -> AnyElement {
         match self.nav.section() {
             NavSection::Collections => self.render_sidebar(weak, window, cx),
-            NavSection::SourceControl => self.render_git_panel(cx),
+            NavSection::SourceControl => self.git_panel.clone().into_any_element(),
             NavSection::Environments => self.render_env_panel(weak, cx),
             NavSection::LoadTests => self.render_load_panel(weak, cx),
         }

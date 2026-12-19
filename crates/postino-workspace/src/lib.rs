@@ -33,7 +33,7 @@ pub use postman::ImportReport;
 pub use project::ProjectWrite;
 pub use sanitize::sanitize_file_name;
 pub use tree::{Folder, Node, RequestEntry, natural_cmp};
-pub use workspace::Workspace;
+pub use workspace::{Workspace, atomic_write};
 
 /// The extension (without the leading dot) of a request file.
 pub(crate) const REQUEST_EXTENSION: &str = "postino";

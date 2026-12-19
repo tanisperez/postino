@@ -31,13 +31,12 @@ use crate::state::settings::{
     InvalidTlsCertificates, LogLevel, Settings, SettingsCategory, ThemeChoice,
 };
 use crate::theme::metrics::RADIUS_MD;
-use crate::theme::{self, Palette, PaletteExt, PostinoColors as _};
+use crate::theme::{self, Palette, PaletteExt};
 
 use super::components::{GhostButton, ThemeCard, switch_halo};
 use super::root::AppView;
 
 mod about;
-mod git;
 mod selects;
 
 pub(crate) use selects::SettingsSelects;
@@ -51,6 +50,7 @@ impl AppView {
             return;
         }
         let installed = cx.text_system().all_font_names();
+        self.create_git_settings(window, cx);
         self.settings_selects = Some(SettingsSelects::new(
             &self.state.settings,
             &installed,
@@ -246,6 +246,12 @@ impl AppView {
         logging::set_level(self.state.settings.log_level.to_filter());
         self.apply_language(window, cx);
         self.apply_settings_live(window, cx);
+        // The Git page shows the model's settings.
+        let config = crate::views::git::git_config(&self.state.settings);
+        self.git.update(cx, |git, _| git.set_config(config));
+        if let Some(page) = self.git_settings.clone() {
+            page.update(cx, |page, cx| page.refresh(window, cx));
+        }
         if git_executable.is_some() {
             self.detect_git(cx);
         }
@@ -266,7 +272,9 @@ fn render_settings_body(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
     let category = view.read(cx).settings_category;
     let about =
         (category == SettingsCategory::About).then(|| about::AboutPane::capture(view.read(cx)));
-    let git = (category == SettingsCategory::Git).then(|| git::GitPane::capture(view.read(cx)));
+    let git = (category == SettingsCategory::Git)
+        .then(|| view.read(cx).git_settings.clone())
+        .flatten();
     let palette = cx.palette();
     let mono_font_family = cx.theme().mono_font_family.clone();
     let Some(selects) = view
@@ -323,6 +331,7 @@ fn render_settings_body(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
             &mono_font_family,
             about.as_ref(),
             git.as_ref(),
+            cx,
         ));
     let layout = if about.is_some() {
         layout.footer(about::footer_text(), div())
@@ -349,7 +358,8 @@ fn render_sections(
     selects: &SelectHandles,
     mono_font_family: &SharedString,
     about: Option<&about::AboutPane>,
-    git: Option<&git::GitPane>,
+    git: Option<&Entity<telaio_git_ui::GitSettings>>,
+    cx: &App,
 ) -> Vec<AnyElement> {
     match category {
         SettingsCategory::Appearance => vec![
@@ -364,16 +374,7 @@ fn render_sections(
             render_response_section(&selects.max_response),
         ],
         SettingsCategory::Git => git
-            .map(|pane| {
-                git::render_git(
-                    weak,
-                    palette,
-                    settings,
-                    &selects.git_executable,
-                    mono_font_family,
-                    pane,
-                )
-            })
+            .map(|page| telaio_git_ui::GitSettings::sections(page, cx))
             .unwrap_or_default(),
         SettingsCategory::Advanced => vec![render_logging_section(
             palette,

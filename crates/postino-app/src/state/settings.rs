@@ -186,9 +186,6 @@ pub enum GitPull {
 }
 
 impl GitPull {
-    /// Every choice, in the order the Settings view lists them.
-    pub const ALL: [GitPull; 3] = [GitPull::FollowConfig, GitPull::Merge, GitPull::Rebase];
-
     fn parse(text: &str) -> Option<Self> {
         match text.to_ascii_lowercase().as_str() {
             "follow_config" => Some(GitPull::FollowConfig),
@@ -196,16 +193,6 @@ impl GitPull {
             "rebase" => Some(GitPull::Rebase),
             _ => None,
         }
-    }
-
-    /// The label shown in the Settings view.
-    pub fn label(self) -> String {
-        match self {
-            GitPull::FollowConfig => t!("settings.git.pull_follow"),
-            GitPull::Merge => t!("settings.git.pull_merge"),
-            GitPull::Rebase => t!("settings.git.pull_rebase"),
-        }
-        .into_owned()
     }
 }
 
@@ -222,24 +209,12 @@ pub enum GitCommitAction {
 }
 
 impl GitCommitAction {
-    /// Every choice, in the order the Settings view lists them.
-    pub const ALL: [GitCommitAction; 2] = [GitCommitAction::Commit, GitCommitAction::CommitAndPush];
-
     fn parse(text: &str) -> Option<Self> {
         match text.to_ascii_lowercase().as_str() {
             "commit" => Some(GitCommitAction::Commit),
             "commit_and_push" => Some(GitCommitAction::CommitAndPush),
             _ => None,
         }
-    }
-
-    /// The label shown in the Settings view.
-    pub fn label(self) -> String {
-        match self {
-            GitCommitAction::Commit => t!("settings.git.action_commit"),
-            GitCommitAction::CommitAndPush => t!("settings.git.action_commit_and_push"),
-        }
-        .into_owned()
     }
 }
 
@@ -330,12 +305,10 @@ pub struct Settings {
     pub git_block_secrets: bool,
     /// Whether discarding changes asks for confirmation first.
     pub git_confirm_discard: bool,
+    /// Whether Push and Commit and push list the commits and ask before pushing (#315).
+    pub git_confirm_push: bool,
     /// The diff tab's layout, remembered from its toolbar.
     pub git_diff_mode: GitDiffMode,
-    /// The branches starred in the branch menu, pinned first in their group. Names as the menu
-    /// shows them (`main`, `origin/main`), shared by every repository. Absent when empty.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub git_favorite_branches: Vec<String>,
     /// Whether the Auth tab shows an OAuth profile's settings unfolded (#225), remembered from
     /// its "Profile settings" button.
     pub oauth_profile_settings_open: bool,
@@ -364,8 +337,8 @@ impl Default for Settings {
             git_commit_action: GitCommitAction::default(),
             git_block_secrets: true,
             git_confirm_discard: true,
+            git_confirm_push: true,
             git_diff_mode: GitDiffMode::default(),
-            git_favorite_branches: Vec::new(),
             oauth_profile_settings_open: false,
         }
     }
@@ -540,6 +513,10 @@ fn parse_settings(content: &str) -> Settings {
         .and_then(|table| table.get("git_confirm_discard"))
         .and_then(toml::Value::as_bool)
         .unwrap_or(defaults.git_confirm_discard);
+    let git_confirm_push = table
+        .and_then(|table| table.get("git_confirm_push"))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(defaults.git_confirm_push);
     let oauth_profile_settings_open = table
         .and_then(|table| table.get("oauth_profile_settings_open"))
         .and_then(toml::Value::as_bool)
@@ -549,18 +526,6 @@ fn parse_settings(content: &str) -> Settings {
         .and_then(toml::Value::as_str)
         .and_then(GitDiffMode::parse)
         .unwrap_or(defaults.git_diff_mode);
-    let git_favorite_branches = table
-        .and_then(|table| table.get("git_favorite_branches"))
-        .and_then(toml::Value::as_array)
-        .map(|names| {
-            names
-                .iter()
-                .filter_map(toml::Value::as_str)
-                .filter(|name| !name.trim().is_empty())
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
 
     Settings {
         language,
@@ -583,9 +548,9 @@ fn parse_settings(content: &str) -> Settings {
         git_commit_action,
         git_block_secrets,
         git_confirm_discard,
+        git_confirm_push,
         oauth_profile_settings_open,
         git_diff_mode,
-        git_favorite_branches,
     }
 }
 
@@ -714,7 +679,7 @@ mod tests {
             git_block_secrets: false,
             git_confirm_discard: false,
             git_diff_mode: GitDiffMode::Unified,
-            git_favorite_branches: vec!["main".to_string(), "origin/release/0.4".to_string()],
+            git_confirm_push: false,
             oauth_profile_settings_open: true,
         };
 

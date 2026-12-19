@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::ContextMenuExt;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::tree::TreeState;
@@ -186,8 +186,6 @@ pub struct AppView {
     /// The sidebar filter's live text input. Subscribed once in [`Self::new`]; edits call
     /// [`Self::on_sidebar_filter_changed`].
     pub(crate) sidebar_filter_input: Entity<InputState>,
-    /// The Source Control panel's commit message (`views/git/sync.rs`).
-    pub(crate) commit_input: Entity<TextareaState>,
     /// The sidebar tree's per-folder expand state, captured right before the filter went from
     /// empty to non-empty, so clearing the filter can restore it instead of resetting every
     /// folder to expanded. `None` while the filter is empty.
@@ -245,16 +243,27 @@ pub struct AppView {
     /// when the window gets the focus back ([`Self::refresh_git_branch`]), so render never reads
     /// `.git/HEAD`.
     pub(crate) git_branch: Option<String>,
-    /// The Git integration's state: availability, repository and status (`views/git`).
-    pub(crate) git: state::git::GitState,
-    /// The git commands running in the background (`views/git`).
-    pub(crate) git_tasks: crate::views::git::GitTasks,
-    /// The choice of the "Check out with changes" dialog (design 6f).
-    pub(crate) checkout_choice: crate::views::git::CheckoutChoice,
-    /// The status bar's branch menu (`views/git/branch_menu.rs`).
-    pub(crate) branch_menu: Entity<telaio_ui::components::SearchableMenuState>,
-    /// What the branch menu's submenu and create row need to know, updated with its rows.
-    pub(crate) branch_menu_context: std::rc::Rc<std::cell::RefCell<crate::views::git::MenuContext>>,
+    /// The Git integration's model: availability, repository, status, selection and every git
+    /// command (telaio-git-ui, `views/git`).
+    pub(crate) git: Entity<crate::views::git::GitModel>,
+    /// The Source Control panel over [`Self::git`].
+    pub(crate) git_panel: Entity<crate::views::git::GitPanel>,
+    /// Postino's answers to the Git views.
+    pub(crate) git_host: std::rc::Rc<dyn crate::views::git::GitHost>,
+    /// The status bar's branch menu.
+    pub(crate) branch_menu: Entity<crate::views::git::BranchMenu>,
+    /// The diff tab's comparer, while its tab is open.
+    pub(crate) git_diff: Option<Entity<crate::views::git::DiffView>>,
+    /// The Request mode of the comparer, made when it first shows.
+    pub(crate) request_diff: Option<Entity<crate::views::git::RequestDiffView>>,
+    /// The history tab's view, while its tab is open.
+    pub(crate) git_history: Option<Entity<crate::views::git::HistoryView>>,
+    /// How the history tab's panes and columns were left, for the next one.
+    pub(crate) history_layout: telaio_git_ui::HistoryLayout,
+    /// The Git page of the Settings modal, made when it opens.
+    pub(crate) git_settings: Option<Entity<telaio_git_ui::GitSettings>>,
+    /// The method of every request, by id, for the Source Control panel's rows.
+    pub(crate) request_methods: std::collections::HashMap<String, postino_core::Method>,
     /// The `gpui` entities behind every open environment editor tab, keyed by tab id, created
     /// when the tab is first shown. See `views/env_editor.rs`.
     pub(crate) env_editors: HashMap<String, crate::views::env_editor::EnvEditorEntities>,
@@ -346,24 +355,8 @@ impl AppView {
         .detach();
         let load_target_menus =
             crate::views::load_test::target_menu::LoadTargetMenus::new(window, cx);
-        let branch_menu_context = std::rc::Rc::default();
-        let branch_menu = crate::views::git::new_branch_menu(
-            std::rc::Rc::clone(&branch_menu_context),
-            window,
-            cx,
-        );
-        let commit_input = cx.new(|cx| {
-            TextareaState::new(window, cx)
-                .placeholder(t!("git.commit.placeholder"))
-                .auto_grow(4, 10)
-        });
-        // The commit buttons are enabled by the message, so its edits repaint the panel.
-        cx.subscribe(&commit_input, |_, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                cx.notify();
-            }
-        })
-        .detach();
+        let (git, git_panel, git_host, branch_menu) =
+            Self::new_git_model(crate::views::git::git_config(&settings), window, cx);
         cx.subscribe(
             &sidebar_filter_input,
             |view, _entity, event: &InputEvent, cx| {
@@ -408,8 +401,9 @@ impl AppView {
             if window.is_window_active() {
                 view.refresh_environments();
                 view.refresh_git_branch();
-                view.refresh_git_status(cx);
-                view.maybe_auto_fetch(window, cx);
+                // Reads the status again, and fetches when it is due.
+                view.git
+                    .update(cx, |git, cx| git.window_activated(window, cx));
                 cx.notify();
             }
         })
@@ -461,7 +455,6 @@ impl AppView {
             sidebar_width: SIDEBAR_WIDTH,
             gallery_url_input: None,
             sidebar_filter_input,
-            commit_input,
             sidebar_filter_pre_expansion: None,
             openapi_collections: Vec::new(),
             snippet_language: SnippetLanguage::Curl,
@@ -481,11 +474,16 @@ impl AppView {
             env_rows: Vec::new(),
             env_color_picker_open: false,
             git_branch: None,
-            git: Default::default(),
-            git_tasks: Default::default(),
-            checkout_choice: Default::default(),
+            git,
+            git_panel,
+            git_host,
             branch_menu,
-            branch_menu_context,
+            git_diff: None,
+            request_diff: None,
+            git_history: None,
+            history_layout: Default::default(),
+            git_settings: None,
+            request_methods: Default::default(),
             env_editors: HashMap::new(),
             new_env_input: None,
             load_targets: state::load_panel::TargetTree::default(),
@@ -904,7 +902,9 @@ impl AppView {
             .as_ref()
             .map(|workspace| workspace.openapi_collections())
             .unwrap_or_default();
-        self.rebuild_git_rows();
+        if let Some(workspace) = self.state.workspace.as_ref() {
+            self.request_methods = crate::views::git::request_methods(workspace.tree());
+        }
         self.refresh_git_status(cx);
     }
 
@@ -1018,6 +1018,9 @@ impl AppView {
             .map(|tab| tab.id.clone())
         {
             log::debug!("closed tab {tab_id}");
+            if tab_id == state::git_diff::TAB_ID {
+                self.flush_diff_editor(cx);
+            }
             self.stop_load_test(&tab_id);
             self.env_editors.remove(&tab_id);
         }
@@ -1082,12 +1085,17 @@ impl AppView {
         }
     }
 
-    /// Saves the tab at `index`, a request or an environment. A tab that could not be saved
-    /// stays marked as unsaved. Tabs of any other kind have nothing to save.
+    /// Saves the tab at `index`, a request, an environment or the file of the diff tab. A tab
+    /// that could not be saved stays marked as unsaved. Tabs of any other kind have nothing to
+    /// save.
     pub(crate) fn save_tab(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(tab) = self.state.tabs.get(index) else {
             return;
         };
+        if tab.diff().is_some() {
+            self.flush_diff_editor(cx);
+            return;
+        }
         if tab.environment().is_some() {
             self.save_env_tab(index, cx);
             return;
@@ -1324,10 +1332,6 @@ impl AppView {
         self.relocalize_sidebar(window, cx);
         self.relocalize_request_editor(window, cx);
         self.relocalize_env_editors(window, cx);
-        self.relocalize_git_log(window, cx);
-        self.commit_input.update(cx, |state, cx| {
-            state.set_placeholder(t!("git.commit.placeholder"), window, cx);
-        });
         self.console_filter_input.update(cx, |state, cx| {
             state.set_placeholder(t!("response.console.filter"), window, cx);
         });
@@ -1336,10 +1340,14 @@ impl AppView {
     }
 
     /// Handles the `Ctrl+Enter` / `Cmd+Enter` key binding (see `main.rs`'s `bind_keys`).
-    fn on_send_action(&mut self, _: &SendActiveTab, _window: &mut Window, cx: &mut Context<Self>) {
+    fn on_send_action(&mut self, _: &SendActiveTab, window: &mut Window, cx: &mut Context<Self>) {
         // gpui ranks a binding without context above every context binding, so this one runs
-        // before the branch menu's own Ctrl+Enter ("Create branch"): let it through.
-        if self.branch_menu.read(cx).is_open() {
+        // before the branch menu's own Ctrl+Enter ("Create branch") and the commit message's
+        // (commit): let them through.
+        let commit_message = self.git.read(cx).commit_input.read(cx).focus_handle(cx);
+        if self.branch_menu.read(cx).menu().read(cx).is_open()
+            || commit_message.contains_focused(window, cx)
+        {
             cx.propagate();
             return;
         }
@@ -1853,15 +1861,7 @@ impl AppView {
             .tabs
             .active()
             .is_some_and(|tab| tab.diff().is_some());
-        if !is_diff {
-            self.note_diff_tab_hidden();
-        }
-
-        let is_log = self
-            .state
-            .tabs
-            .active()
-            .is_some_and(|tab| tab.log().is_some());
+        let is_log = self.state.tabs.active().is_some_and(|tab| tab.is_log());
 
         let content = if let Some(welcome) = welcome {
             self.render_welcome(&welcome, cx)
@@ -1872,9 +1872,9 @@ impl AppView {
         } else if is_environment {
             self.render_env_tab(window, cx)
         } else if is_diff {
-            self.render_diff_tab(window, cx)
+            self.render_diff_tab()
         } else if is_log {
-            self.render_log_tab(window, cx)
+            self.render_log_tab()
         } else {
             v_resizable("postino-main")
                 .child(
@@ -1939,7 +1939,7 @@ impl AppView {
                 state::TabKind::Environment(edit) => state::env_edit::status_path(&edit.name),
                 state::TabKind::Welcome(_) => t!("welcome.tab").into_owned(),
                 state::TabKind::Diff(diff) => diff.path.clone(),
-                state::TabKind::Log(_) => t!("git_log.tab").into_owned(),
+                state::TabKind::Log => telaio_git_ui::HistoryView::title(),
                 state::TabKind::WhatsNew => t!("whats_new.tab").into_owned(),
                 state::TabKind::Request(_) | state::TabKind::LoadTest(_) => tab.id.clone(),
             };
@@ -1958,16 +1958,9 @@ impl AppView {
                         .icon(gpui_kit::assets::IconName::Gauge)
                 }
                 state::TabKind::Diff(diff) => DocumentTab::new(diff.label().to_string())
-                    .icon(gpui_kit::assets::IconName::GitCompare)
-                    .detail(diff.target.detail()),
-                state::TabKind::Log(log) => {
-                    let log_tab = DocumentTab::new(t!("git_log.tab"))
-                        .icon(gpui_kit::assets::IconName::GitGraph);
-                    match log.filter.branch.clone() {
-                        Some(branch) => log_tab.detail(branch),
-                        None => log_tab,
-                    }
-                }
+                    .icon(gpui_kit::assets::IconName::GitCompare),
+                state::TabKind::Log => DocumentTab::new(telaio_git_ui::HistoryView::title())
+                    .icon(gpui_kit::assets::IconName::GitGraph),
                 state::TabKind::Welcome(_) => DocumentTab::new(t!("welcome.tab"))
                     .icon(gpui_kit::assets::IconName::House)
                     .icon_color(cx.palette().accent_text),

@@ -448,7 +448,7 @@ fn merge_local_over_base(base: &mut Vec<KeyValue>, local: Vec<KeyValue>) {
 
 /// Writes `contents` to `path` atomically: a temporary file is created in the same directory,
 /// written, and then renamed into place, so a reader never observes a partially written file.
-pub(crate) fn atomic_write(path: &Path, contents: &str) -> Result<(), WorkspaceError> {
+pub fn atomic_write(path: &Path, contents: &str) -> Result<(), WorkspaceError> {
     let dir = path
         .parent()
         .ok_or_else(|| WorkspaceError::InvalidId(path.display().to_string()))?;

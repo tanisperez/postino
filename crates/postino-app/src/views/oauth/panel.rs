@@ -20,11 +20,11 @@ use rust_i18n::t;
 use telaio_ui::components::OpenOnClickExt as _;
 
 use crate::state::oauth::{self, FieldHint, ProfileFieldKind};
+use crate::theme::PaletteExt;
 use crate::theme::metrics::{
     OAUTH_ADVANCED_LABEL_WIDTH, OAUTH_BUTTON_HEIGHT, OAUTH_HINT_WIDTH, OAUTH_PANEL_LABEL_WIDTH,
     RADIUS_LG, RADIUS_MD,
 };
-use crate::theme::{PaletteExt, PostinoColors};
 use crate::views::components::{
     GhostButton, HoverInput, NeutralButtonExt, SecondaryButton, SegmentedControl, SegmentedItem,
     VariableField, edit_menu_area, no_input_menu, switch_halo,
