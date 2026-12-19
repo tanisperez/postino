@@ -16,7 +16,8 @@ description: Every Postino setting: language, theme, fonts, the What's new tab, 
     <thead><tr><th>Setting</th><th>Default</th><th>Options</th></tr></thead>
     <tbody>
         <tr><td>Language</td><td>Automatic</td><td>Automatic follows your system language. English, Español, Galego, Italiano. English is used for any system language Postino does not have.</td></tr>
-        <tr><td>Theme</td><td>System</td><td>System follows the light or dark setting of your OS and switches live. Light. Dark.</td></tr>
+        <tr><td>Theme</td><td>Indigo</td><td>The colors of the window and of the code: Blue Moon, Indigo or Graphite. Each theme has a light and a dark version.</td></tr>
+        <tr><td>Mode</td><td>System</td><td>System follows the light or dark setting of your OS and switches live. Light. Dark.</td></tr>
         <tr><td>Interface font</td><td>Geist</td><td>Geist is bundled, so every platform looks the same. Any font installed on your system can be chosen, and typing in the list filters the fonts by name.</td></tr>
         <tr><td>Interface font size</td><td>13</td><td>11 to 16, in steps of 1.</td></tr>
         <tr><td>What's new after an update</td><td>On</td><td>On opens the <a href="interface.html#whats-new">What's new</a> tab once, the first time a new version starts, with its release notes. Off never opens it by itself; <strong>Show what's new</strong> in the command palette still does. The checkbox <strong>Show after an update</strong> at the bottom of the tab changes the same setting.</td></tr>
@@ -98,6 +99,7 @@ description: Every Postino setting: language, theme, fonts, the What's new tab, 
 ```toml title="settings.toml"
 language = "auto"                     # auto, en, es, gl, it
 theme = "system"                      # system, light, dark
+color_theme = "indigo"                # blue_moon, indigo, graphite
 ui_font = "Geist"
 ui_font_size = 13.0                   # 11 to 16
 mono_font = "Geist Mono"

@@ -133,26 +133,16 @@ light and toward white in dark. `accent_pressed` and `danger_pressed` shift two 
 HEAD, OPTIONS and custom methods use `fg_muted`. The method badge background is the method color
 at 14% alpha (`Palette::method_badge_bg`).
 
-### Syntax highlight
+### Syntax highlight and color themes
 
-The code editors' colors, Postino's `SyntaxTheme` per mode in `theme/syntax.rs`, passed to
-telaio with `ThemeFamily::syntax`. Each key is a tree-sitter capture; a dotted capture with no
-entry of its own (`function.method`, `constant.builtin`) takes its first part's color, and
-anything left out (variables, operators, punctuation) is `fg`. Every color is a palette color.
-Views that draw code by hand read them with `PostinoColors::syntax_color`.
-
-| Capture | Light | Dark | Palette color | Examples |
-| --- | --- | --- | --- | --- |
-| `comment` | `#5c606e` | `#a0a3ae` | `fg_muted`, italic | `// ...`, `<!-- -->` |
-| `keyword` | `#7a4fd6` | `#b597f7` | PATCH purple | `const`, `return`, `=>` |
-| `function` | `#1c6fb0` | `#62b3f0` | `info` | `json()`, `toBe()` |
-| `property`, `attribute` | `#3f47c4` | `#a3a9ff` | `accent_text` | JSON keys, `.status`, `id=` |
-| `string` | `#1d7a4f` | `#86d7a5` | green | `"text"` |
-| `number`, `type` | `#9a6500` | `#e8b75a` | `warning` | `200`, class names |
-| `boolean`, `constant` | `#b03a78` | `#f3a2c6` | pink | `true`, `null`, `undefined` |
-| `tag` | `#cf3535` | `#f27171` | `danger` | XML tags |
-
-The bundled Geist Mono has no italic face, so comments show upright.
+The colors of the window and of the code come from telaio's color themes (#313): Blue Moon,
+Indigo and Graphite, picked with the `color_theme` setting in Settings, Appearance (telaio's
+`ThemePicker`). Indigo, telaio's default tokens, is Postino's default and keeps its earlier look.
+`theme/mod.rs` builds the family with `ThemeFamily::color_theme`, which sets the tokens and the
+syntax colors of both modes. Postino keeps no syntax colors of its own. Views that draw code by
+hand read them with `PostinoColors::syntax_color`, which looks them up in the installed theme
+(telaio #86 will move them into `Palette`). The domain colors (methods, status codes,
+environments, charts) do not change with the theme.
 
 ### Shadow (menus, popovers, modals)
 

@@ -18,9 +18,10 @@ use gpui_kit::*;
 use postino_cli::IDENTITY;
 use rust_i18n::t;
 use telaio_app::logging;
+use telaio_ui::ColorTheme;
 use telaio_ui::components::{
     LabeledRow, NumberStepper, SectionHeading, SettingsCategory as NavCategory, SettingsLayout,
-    settings_dialog,
+    ThemePicker, settings_dialog,
 };
 
 use crate::state;
@@ -207,6 +208,12 @@ impl AppView {
         self.apply_settings_live(window, cx);
     }
 
+    /// Picks a color theme in Settings (#313).
+    fn set_color_theme(&mut self, theme: ColorTheme, window: &mut Window, cx: &mut Context<Self>) {
+        self.state.settings.color_theme = theme;
+        self.apply_settings_live(window, cx);
+    }
+
     /// Picks the UI font family.
     fn set_ui_font(&mut self, font: String, window: &mut Window, cx: &mut Context<Self>) {
         self.state.settings.ui_font = font;
@@ -347,6 +354,7 @@ fn render_sections(
     match category {
         SettingsCategory::Appearance => vec![
             render_language_section(&selects.language),
+            render_color_theme_section(weak.clone(), settings.color_theme),
             render_theme_section(weak.clone(), settings.theme),
             render_interface_section(weak.clone(), palette, settings, selects),
             render_editor_section(weak, palette, settings, selects, mono_font_family),
@@ -405,7 +413,22 @@ fn render_language_section(select: &SettingsSelect) -> AnyElement {
         .into_any_element()
 }
 
-/// The "Theme" section: the description and the three theme cards.
+/// The "Theme" section: telaio's theme picker, a card per color theme (#313).
+fn render_color_theme_section(weak: WeakEntity<AppView>, current: ColorTheme) -> AnyElement {
+    v_flex()
+        .gap(px(10.0))
+        .child(
+            SectionHeading::new(t!("settings.color_theme.title"))
+                .description(t!("settings.color_theme.description")),
+        )
+        .child(ThemePicker::new("settings-color-theme", current).on_select(
+            move |theme, window, cx| {
+                let _ = weak.update(cx, |view, cx| view.set_color_theme(theme, window, cx));
+            },
+        ))
+        .into_any_element()
+}
+
 /// The [`ThemeCard`] for `choice`, selected when it is `current`, that picks it on click. Shared by
 /// Settings and the welcome tab; `id_prefix` keeps their element ids apart.
 pub(crate) fn theme_card(
@@ -429,6 +452,7 @@ pub(crate) fn theme_card(
     })
 }
 
+/// The "Mode" section: the description and the three theme mode cards.
 fn render_theme_section(weak: WeakEntity<AppView>, current: ThemeChoice) -> AnyElement {
     v_flex()
         .gap(px(10.0))

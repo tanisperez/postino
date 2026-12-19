@@ -171,11 +171,7 @@ impl PostinoColors for Palette {
     }
 
     fn syntax_color(&self, capture: &str) -> Hsla {
-        let theme = if self.dark {
-            super::syntax::DARK
-        } else {
-            super::syntax::LIGHT
-        };
+        let theme = super::current_color_theme().syntax(self.dark);
         theme.get(capture).map_or(self.fg, |style| style.hsla())
     }
 
@@ -232,11 +228,16 @@ mod tests {
 
     #[test]
     fn syntax_color_follows_the_mode_and_falls_back_to_fg() {
+        // Indigo, Postino's default color theme, before any other is installed.
+        let indigo = telaio_ui::ColorTheme::Indigo;
         let light = Palette::default_light();
-        assert_eq!(to_hex(light.syntax_color("property")), "#3f47c4");
+        let expected = indigo.syntax(false).get("string").map(|style| style.hsla());
+        assert_eq!(Some(light.syntax_color("string")), expected);
         assert_eq!(light.syntax_color("operator"), light.fg);
         let dark = Palette::default_dark();
-        assert_eq!(to_hex(dark.syntax_color("property")), "#a3a9ff");
+        let expected = indigo.syntax(true).get("string").map(|style| style.hsla());
+        assert_eq!(Some(dark.syntax_color("string")), expected);
+        assert_ne!(dark.syntax_color("string"), light.syntax_color("string"));
     }
 
     #[test]

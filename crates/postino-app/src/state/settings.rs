@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use postino_runner::InvalidCertificates;
 use rust_i18n::t;
 use serde::Serialize;
+use telaio_ui::ColorTheme;
 
 use super::config::config_dir;
 use super::locale::LanguageChoice;
@@ -268,6 +269,14 @@ impl GitDiffMode {
     }
 }
 
+/// Writes a color theme as its key (`blue_moon`, `indigo`, `graphite`).
+fn serialize_color_theme<S: serde::Serializer>(
+    theme: &ColorTheme,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(theme.key())
+}
+
 /// User-configurable settings: the UI language, the theme mode, the two fonts (UI and editor) with their sizes,
 /// the JSON indentation, which certificates requests trust and what they do with invalid ones, the log level, the update
 /// check and the welcome tab.
@@ -277,6 +286,9 @@ pub struct Settings {
     pub language: LanguageChoice,
     /// The theme mode: system, light or dark.
     pub theme: ThemeChoice,
+    /// The color theme (#313): the colors of the window and of the code, from telaio.
+    #[serde(serialize_with = "serialize_color_theme")]
+    pub color_theme: ColorTheme,
     /// The UI font family name.
     pub ui_font: String,
     /// The UI font size, in points, clamped to [`UI_FONT_SIZE_RANGE`].
@@ -334,6 +346,7 @@ impl Default for Settings {
         Settings {
             language: LanguageChoice::default(),
             theme: ThemeChoice::default(),
+            color_theme: ColorTheme::Indigo,
             ui_font: "Geist".to_string(),
             ui_font_size: 13.0,
             mono_font: "Geist Mono".to_string(),
@@ -440,6 +453,11 @@ fn parse_settings(content: &str) -> Settings {
         .and_then(toml::Value::as_str)
         .and_then(ThemeChoice::parse)
         .unwrap_or(defaults.theme);
+    let color_theme = table
+        .and_then(|table| table.get("color_theme"))
+        .and_then(toml::Value::as_str)
+        .and_then(ColorTheme::parse)
+        .unwrap_or(defaults.color_theme);
     let ui_font = table
         .and_then(|table| table.get("ui_font"))
         .and_then(toml::Value::as_str)
@@ -547,6 +565,7 @@ fn parse_settings(content: &str) -> Settings {
     Settings {
         language,
         theme,
+        color_theme,
         ui_font,
         ui_font_size,
         mono_font,
@@ -676,6 +695,7 @@ mod tests {
         let settings = Settings {
             language: LanguageChoice::Gl,
             theme: ThemeChoice::Dark,
+            color_theme: ColorTheme::Graphite,
             ui_font: "Inter".to_string(),
             ui_font_size: 14.0,
             mono_font: "Fira Code".to_string(),
@@ -737,6 +757,15 @@ mod tests {
             parse_settings("mono_font_size = 999\n").mono_font_size,
             18.0
         );
+    }
+
+    #[test]
+    fn the_color_theme_is_read_and_falls_back_to_indigo() {
+        let parsed = |text| parse_settings(text).color_theme;
+        assert_eq!(parsed(""), ColorTheme::Indigo);
+        assert_eq!(parsed("color_theme = \"graphite\""), ColorTheme::Graphite);
+        assert_eq!(parsed("color_theme = \"Blue Moon\""), ColorTheme::BlueMoon);
+        assert_eq!(parsed("color_theme = \"neon\""), ColorTheme::Indigo);
     }
 
     #[test]
