@@ -3,7 +3,7 @@
 //!
 //! Built on telaio-ui's `CommandPalette` (gpui-component's `Command` with no matching of its
 //! own, the search row and the hints bar): every item this module hands it is kept as given, already ranked and
-//! grouped by `state::palette::fuzzy_filter`. The palette's own `CommandState` entity is a real
+//! grouped by `state::palette::fuzzy_filter` (telaio-ui's matcher). The palette's own `CommandState` entity is a real
 //! child of the render tree (`Command::render` returns it), so gpui redraws it on its own whenever
 //! the query changes; this module's content closure simply reads that query fresh on every repaint
 //! (the same "re-read on every repaint" pattern `views/settings.rs` documents) and rebuilds the
