@@ -56,7 +56,12 @@ impl AppView {
                 let root = workspace.root().to_path_buf();
                 let tooltip = SharedString::from(t!("shell.status_bar.open_folder"));
                 // git's own answer when it runs, else what `.git/HEAD` says.
-                let branch = self.git.branch_label().or_else(|| self.git_branch.clone());
+                let git = &self.git.read(cx).state;
+                let branch = git.branch_label().or_else(|| self.git_branch.clone());
+                let (has_repo, running) = (git.repo().is_some(), git.sync.running);
+                let (ahead, behind) = git
+                    .status()
+                    .map_or((0, 0), |(_, status)| (status.ahead, status.behind));
                 h_flex()
                     .items_center()
                     .gap(px(16.0))
@@ -75,10 +80,6 @@ impl AppView {
                             .on_click(move |_, _, cx| cx.open_with_system(&root)),
                     )
                     .children(branch.map(|branch| {
-                        let (ahead, behind) = self
-                            .git
-                            .status()
-                            .map_or((0, 0), |(_, status)| (status.ahead, status.behind));
                         let count = |icon, count: u32| {
                             (count > 0).then(|| {
                                 h_flex()
@@ -98,26 +99,29 @@ impl AppView {
                             .children(count(gpui_kit::assets::IconName::ArrowUp, ahead))
                             .children(count(gpui_kit::assets::IconName::ArrowDown, behind));
                         // With git and a repository, the branch opens the branch menu (7b).
-                        if self.git.repo().is_some() {
-                            SearchableMenu::new("status-bar-branch-menu", &self.branch_menu)
-                                .trigger(
-                                    Button::new("status-bar-branch")
-                                        .neutral_ghost(cx, palette.accent_text)
-                                        .compact()
-                                        .h(px(20.0))
-                                        .px(px(6.0))
-                                        .rounded(px(4.0))
-                                        .text_size(px(11.5))
-                                        .tooltip(t!("git.menu.tooltip"))
-                                        .child(content)
-                                        .open_on_click(),
-                                )
-                                .into_any_element()
+                        if has_repo {
+                            SearchableMenu::new(
+                                "status-bar-branch-menu",
+                                self.branch_menu.read(cx).menu(),
+                            )
+                            .trigger(
+                                Button::new("status-bar-branch")
+                                    .neutral_ghost(cx, palette.accent_text)
+                                    .compact()
+                                    .h(px(20.0))
+                                    .px(px(6.0))
+                                    .rounded(px(4.0))
+                                    .text_size(px(11.5))
+                                    .tooltip(t!("git.menu.tooltip"))
+                                    .child(content)
+                                    .open_on_click(),
+                            )
+                            .into_any_element()
                         } else {
                             content.into_any_element()
                         }
                     }))
-                    .children(self.git.sync.running.map(|op| {
+                    .children(running.map(|op| {
                         h_flex()
                             .items_center()
                             .gap(px(6.0))

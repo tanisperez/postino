@@ -84,7 +84,7 @@ impl DestinationBlock {
                     .as_ref()
                     .map(|workspace| workspace.root().to_path_buf()),
                 view.recent_workspaces.clone(),
-                view.git.availability.git().cloned(),
+                view.git.read(cx).state.availability.git().cloned(),
             )
         });
         let location = default_location();
@@ -800,7 +800,9 @@ pub(crate) fn import_outside<R>(
         create_workspace(path, NewWorkspaceContent::Empty)?;
         if let Some(git) = &destination.init_git {
             // A failure keeps the workspace, without git, like the "New workspace" dialog.
-            if let Err(error) = crate::views::git::init_with_gitignore(git, path) {
+            if let Err(error) =
+                telaio_git_ui::init_with_gitignore(git, path, crate::views::git::GITIGNORE)
+            {
                 log::warn!("git init in the new workspace failed: {error}");
             }
         }

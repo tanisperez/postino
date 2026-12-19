@@ -120,11 +120,6 @@ pub trait PostinoColors {
     /// and `EnvMenu` components.
     fn env_color(&self, color: EnvColor) -> Hsla;
 
-    /// The color of the tree-sitter `capture` (`"property"`, `"string"`, ...) in the active
-    /// mode's [`super::syntax`] theme, or `fg` when the theme leaves it out. For views that draw
-    /// code by hand, such as the Settings font preview; code editors get the theme itself.
-    fn syntax_color(&self, capture: &str) -> Hsla;
-
     /// The color of one load test chart series: `accent_text` for requests per second, two
     /// chart colors of Postino's own for p50 and p99, `warning` for p95 (the compared run's p95
     /// too, drawn dashed) and `fg_subtle` for the virtual users area.
@@ -168,11 +163,6 @@ impl PostinoColors for Palette {
             EnvColor::Pink => telaio_ui::palette::hex(tokens.pink),
             EnvColor::Grey => telaio_ui::palette::hex(tokens.grey),
         }
-    }
-
-    fn syntax_color(&self, capture: &str) -> Hsla {
-        let theme = super::current_color_theme().syntax(self.dark);
-        theme.get(capture).map_or(self.fg, |style| style.hsla())
     }
 
     fn series_color(&self, key: ChartSeriesKey) -> Hsla {
@@ -224,20 +214,6 @@ mod tests {
         assert_eq!(to_hex(dark.bg), "#15161a");
         assert_eq!(to_hex(dark.accent), "#5b63e6");
         assert_eq!(to_hex(dark.method_color(&Method::Post)), "#e8b75a");
-    }
-
-    #[test]
-    fn syntax_color_follows_the_mode_and_falls_back_to_fg() {
-        // Indigo, Postino's default color theme, before any other is installed.
-        let indigo = telaio_ui::ColorTheme::Indigo;
-        let light = Palette::default_light();
-        let expected = indigo.syntax(false).get("string").map(|style| style.hsla());
-        assert_eq!(Some(light.syntax_color("string")), expected);
-        assert_eq!(light.syntax_color("operator"), light.fg);
-        let dark = Palette::default_dark();
-        let expected = indigo.syntax(true).get("string").map(|style| style.hsla());
-        assert_eq!(Some(dark.syntax_color("string")), expected);
-        assert_ne!(dark.syntax_color("string"), light.syntax_color("string"));
     }
 
     #[test]

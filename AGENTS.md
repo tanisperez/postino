@@ -97,9 +97,12 @@ From telaio: `postino-app` uses `telaio-ui` (design system and standard componen
 snippet, #258; the grammars Postino highlights are features of `telaio-syntax` in the workspace
 `Cargo.toml`), `telaio-update` (the in-app updater) and `telaio-git` (drives the installed `git` executable:
 detection, discovery, status, stage, commit, branches, sync, log, diffs and shallow clones; blocking, no `gpui`,
-shared with ted). Postino keeps its own git pieces in the app: `is_secret_file` (`*.local.env`)
-in `state/git_sync.rs` and the `postino-auto:` prefix of automatic stashes in
-`views/git/branches.rs`.
+shared with ted) and `telaio-git-ui` (#315: `GitModel`, the entity with the git state and every
+command, and its views `GitPanel`, `DiffView`, `HistoryView`, `BranchMenu` and `GitSettings`, shared
+with ted). Postino keeps only the glue in `views/git/`: `host.rs` (`PostinoGitHost`, its answers to
+the views: method badges, opening a request at a changed line, the `.local.env` secrets, the
+`postino-auto:` prefix of automatic stashes, the `.gitignore` of a new repository), `tabs.rs` (the
+diff and history tabs) and `request_diff.rs` (the Request layout, the comparer's custom mode).
 
 - `postino-core`: domain model (`Request`, `Method`, `Body`, ...) and `{{ }}` variable
   interpolation. No IO.

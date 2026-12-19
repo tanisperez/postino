@@ -303,17 +303,20 @@ fn build_all_items(view: &Entity<AppView>, cx: &mut App) -> Vec<PaletteItem> {
     items.extend(palette::environment_items(&environments));
     items.extend(palette::action_items());
     items.extend(palette::openapi_update_items(&read.openapi_collections));
+    let git_state = &read.git.read(cx).state;
     let git = match (
-        &read.git.availability,
-        &read.git.repo,
+        &git_state.availability,
+        &git_state.repo,
         read.state.workspace.is_some(),
     ) {
-        (_, _, false) | (crate::state::git::GitAvailability::Detecting, _, _) => {
+        (_, _, false) | (telaio_git_ui::state::GitAvailability::Detecting, _, _) => {
             palette::GitPalette::Unavailable
         }
-        (crate::state::git::GitAvailability::Missing(_), _, _) => palette::GitPalette::Unavailable,
-        (_, crate::state::git::RepoState::NotARepo, _) => palette::GitPalette::NotARepo,
-        (_, crate::state::git::RepoState::Repo { .. }, _) => palette::GitPalette::Repo,
+        (telaio_git_ui::state::GitAvailability::Missing(_), _, _) => {
+            palette::GitPalette::Unavailable
+        }
+        (_, telaio_git_ui::state::RepoState::NotARepo, _) => palette::GitPalette::NotARepo,
+        (_, telaio_git_ui::state::RepoState::Repo { .. }, _) => palette::GitPalette::Repo,
         _ => palette::GitPalette::Unavailable,
     };
     items.extend(palette::git_action_items(git));
@@ -555,27 +558,45 @@ fn execute_action(weak: WeakEntity<AppView>, action: ActionId, window: &mut Wind
             let _ = weak.update(cx, |view, cx| view.commit_from_palette(push, window, cx));
         }
         ActionId::GitPush => {
-            let _ = weak.update(cx, |view, cx| view.start_push(true, window, cx));
+            let _ = weak.update(cx, |view, cx| {
+                view.git.update(cx, |git, cx| {
+                    let confirm = git.config().confirm_push;
+                    git.start_push(confirm, window, cx)
+                })
+            });
         }
         ActionId::GitPull => {
-            let _ = weak.update(cx, |view, cx| view.pull(false, window, cx));
+            let _ = weak.update(cx, |view, cx| {
+                view.git.update(cx, |git, cx| git.pull(false, window, cx))
+            });
         }
         ActionId::GitFetch => {
-            let _ = weak.update(cx, |view, cx| view.fetch(false, window, cx));
+            let _ = weak.update(cx, |view, cx| {
+                view.git.update(cx, |git, cx| git.fetch(false, window, cx))
+            });
         }
         ActionId::GitNewBranch => {
             let _ = weak.update(cx, |view, cx| {
-                view.new_branch_dialog(None, String::new(), window, cx);
+                view.git.update(cx, |git, cx| {
+                    git.new_branch_dialog(None, String::new(), window, cx)
+                })
             });
         }
         ActionId::GitCheckoutBranch => {
-            let _ = weak.update(cx, |view, cx| view.open_branch_menu(window, cx));
+            let _ = weak.update(cx, |view, cx| {
+                let menu = view.branch_menu.read(cx).menu().clone();
+                menu.update(cx, |menu, cx| menu.open(window, cx));
+                cx.notify();
+            });
         }
         ActionId::GitShowLog => {
-            let _ = weak.update(cx, |view, cx| view.open_git_log(None, window, cx));
+            let _ = weak.update(cx, |view, cx| view.open_git_history(window, cx));
         }
         ActionId::GitInit => {
-            let _ = weak.update(cx, |view, cx| view.init_git_repository(cx));
+            let _ = weak.update(cx, |view, cx| {
+                view.git
+                    .update(cx, |git, cx| git.init_repository(window, cx))
+            });
         }
     }
 }

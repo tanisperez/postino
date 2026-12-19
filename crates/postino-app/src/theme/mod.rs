@@ -13,10 +13,7 @@ pub mod palette;
 // Re-exported for views (`cx.palette()`); every component in `views/components/` uses it.
 pub use palette::{Palette, PaletteExt, PostinoColors};
 
-use std::cell::Cell;
-
 use gpui_kit::App;
-use telaio_ui::ColorTheme;
 
 use crate::state::settings::Settings;
 
@@ -25,7 +22,6 @@ use crate::state::settings::Settings;
 /// opening any window; the window's own `ThemeChoice::apply` call is what makes the loaded
 /// family actually visible.
 pub fn install(cx: &mut App, settings: &Settings) {
-    CURRENT_COLOR_THEME.set(settings.color_theme);
     telaio_ui::install(cx, &theme_family(settings));
 }
 
@@ -34,19 +30,7 @@ pub fn install(cx: &mut App, settings: &Settings) {
 /// immediately). The caller still has to apply the theme choice afterwards to repaint the
 /// window with the new config.
 pub fn apply_settings(cx: &mut App, settings: &Settings) {
-    CURRENT_COLOR_THEME.set(settings.color_theme);
     telaio_ui::apply(cx, &theme_family(settings));
-}
-
-thread_local! {
-    /// The color theme installed last, for [`PostinoColors::syntax_color`]. telaio's `Palette`
-    /// does not carry the syntax colors yet (tanisperez/telaio#86).
-    static CURRENT_COLOR_THEME: Cell<ColorTheme> = const { Cell::new(ColorTheme::Indigo) };
-}
-
-/// The color theme installed last, Indigo before [`install`].
-pub(crate) fn current_color_theme() -> ColorTheme {
-    CURRENT_COLOR_THEME.get()
 }
 
 /// The theme family: the chosen color theme and the settings' fonts.

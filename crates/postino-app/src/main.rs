@@ -27,13 +27,12 @@ use telaio_app::{logging, window};
 use actions::{
     CloseActiveTab, CommitFromMessage, ConfirmCompletion, CopyLoadTestSummary, DeleteSelectedEntry,
     DismissCompletion, ImportOpenApi, MoveEnvironmentDown, MoveEnvironmentUp, NewRequest,
-    NextCompletion, NextDiffChange, NextTab, OpenCommandPalette, OpenContextMenu, OpenDiffFile,
-    OpenSettings, OpenShortcuts, OpenWorkspace, PreviousCompletion, PreviousDiffChange,
-    PreviousTab, RedoRequestEdit, RenameSelectedEntry, SaveActiveTab, SelectEnvironment1,
-    SelectEnvironment2, SelectEnvironment3, SelectEnvironment4, SelectEnvironment5,
-    SelectEnvironment6, SelectEnvironment7, SelectEnvironment8, SelectEnvironment9,
-    SelectNoEnvironment, SendActiveTab, ShowCompletion, ToggleCollections, ToggleEnvironments,
-    ToggleLoadTests, ToggleSourceControl, UndoRequestEdit,
+    NextCompletion, NextTab, OpenCommandPalette, OpenContextMenu, OpenSettings, OpenShortcuts,
+    OpenWorkspace, PreviousCompletion, PreviousTab, RedoRequestEdit, RenameSelectedEntry,
+    SaveActiveTab, SelectEnvironment1, SelectEnvironment2, SelectEnvironment3, SelectEnvironment4,
+    SelectEnvironment5, SelectEnvironment6, SelectEnvironment7, SelectEnvironment8,
+    SelectEnvironment9, SelectNoEnvironment, SendActiveTab, ShowCompletion, ToggleCollections,
+    ToggleEnvironments, ToggleLoadTests, ToggleSourceControl, UndoRequestEdit,
 };
 use state::settings::ThemeChoice;
 use state::window::WindowState;
@@ -249,9 +248,13 @@ fn remember_window_size(
         height: opened.height.into(),
         maximized: false,
         sidebar_width: None,
+        history: None,
     })));
     if let Some(width) = saved.and_then(|saved| saved.sidebar_width) {
         view.update(cx, |view, _| view.set_sidebar_width(width));
+    }
+    if let Some(layout) = saved.and_then(|saved| saved.history) {
+        view.update(cx, |view, _| view.history_layout = layout);
     }
 
     let resized = last.clone();
@@ -450,14 +453,9 @@ fn bind_keys(cx: &mut App) {
             KeyBinding::new("ctrl-y", RedoRequestEdit, context),
         ]);
     }
-    // The diff tab's keys, as in IntelliJ (#224), only while the diff tab has the focus
-    // (`views/git/diff_tab.rs`'s `DIFF_KEY_CONTEXT`).
-    let diff = Some(views::git::DIFF_KEY_CONTEXT);
-    cx.bind_keys([
-        KeyBinding::new("f7", NextDiffChange, diff),
-        KeyBinding::new("shift-f7", PreviousDiffChange, diff),
-        KeyBinding::new("f4", OpenDiffFile, diff),
-    ]);
+    // The Git views' keys (the commit message's Ctrl+Enter, the comparer's F7, Shift+F7, F4 and
+    // Space), as in ted.
+    telaio_git_ui::bind_keys(cx);
     // Only while the sidebar tree has the focus (gpui-base's `Tree` key context): in a text input
     // these keys keep editing the text.
     let tree = Some(gpui_kit::base::tree_key_context());

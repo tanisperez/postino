@@ -163,7 +163,7 @@ impl ImportWizard {
             let git = self
                 .view
                 .upgrade()
-                .and_then(|view| view.read(cx).git.availability.git().cloned());
+                .and_then(|view| view.read(cx).git.read(cx).state.availability.git().cloned());
             self.git = Some(git);
         }
         let git = self.git.clone().flatten();
