@@ -215,9 +215,10 @@ pub struct AppView {
     pub(crate) export_job: Option<crate::views::load_test::export::ExportJob>,
     /// The welcome tab's scroll position, shared by its area and its scrollbars.
     pub(crate) welcome_scroll: ScrollHandle,
-    /// The What's new tab's notes, parsed the first time it opens, and its scroll position.
-    pub(crate) whats_new_text: Option<Entity<gpui_kit::component::text::TextViewState>>,
-    pub(crate) whats_new_scroll: ScrollHandle,
+    /// The in-app updater (#45), telaio-app's.
+    pub(crate) updater: Entity<telaio_app::update::Updater>,
+    /// The What's new tab, built the first time it opens.
+    pub(crate) whats_new: Option<Entity<telaio_app::whats_new::WhatsNewView>>,
     /// The scroll position of the response Headers, Tests and Console tabs, shared by the area
     /// and its scrollbar.
     pub(crate) response_scroll: ScrollHandle,
@@ -415,7 +416,9 @@ impl AppView {
             max_response_size: settings.max_response_bytes(),
             ..SendOptions::default()
         };
+        let updater = Self::new_updater(settings.check_updates, cx);
         let mut view = Self {
+            updater,
             focus_handle: focus_handle.clone(),
             state: AppState {
                 settings,
@@ -464,8 +467,7 @@ impl AppView {
             load_runs: HashMap::new(),
             latency_hover: None,
             welcome_scroll: ScrollHandle::new(),
-            whats_new_text: None,
-            whats_new_scroll: ScrollHandle::new(),
+            whats_new: None,
             response_scroll: ScrollHandle::new(),
             request_scroll: ScrollHandle::new(),
             export_job: None,
@@ -515,7 +517,9 @@ impl AppView {
             view.when_workspace_opens(window, cx, |view, _, cx| view.open_welcome_tab(cx));
         }
         if show_whats_new {
-            view.when_workspace_opens(window, cx, |view, _, cx| view.open_whats_new_tab(cx));
+            view.when_workspace_opens(window, cx, |view, window, cx| {
+                view.open_whats_new_tab(window, cx)
+            });
         }
         // Before `apply_debug_open`: a `POSTINO_OPEN=settings` launch defers opening the dialog
         // (see that method), and `Root::open_dialog` captures whatever is focused at that later
@@ -528,7 +532,6 @@ impl AppView {
             view.apply_debug_autosend(cx);
             view.apply_debug_open(window, cx);
         });
-        view.schedule_startup_update_check(cx);
         view
     }
 
@@ -1866,7 +1869,7 @@ impl AppView {
         let content = if let Some(welcome) = welcome {
             self.render_welcome(&welcome, cx)
         } else if self.state.tabs.is_whats_new_active() {
-            self.render_whats_new(cx)
+            self.render_whats_new()
         } else if is_load_test {
             self.render_load_test_tab(window, cx)
         } else if is_environment {

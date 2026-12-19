@@ -150,11 +150,6 @@ _version: 2
   es: "navegar"
   gl: "navegar"
   it: "naviga"
-"shell.palette.hint_open":
-  en: "open"
-  es: "abrir"
-  gl: "abrir"
-  it: "apri"
 "shell.palette.hint_close":
   en: "close"
   es: "cerrar"
@@ -170,11 +165,6 @@ _version: 2
   es: "Acciones"
   gl: "Accións"
   it: "Azioni"
-"shell.palette.no_results":
-  en: "No results found."
-  es: "No se encontraron resultados."
-  gl: "Non se atoparon resultados."
-  it: "Nessun risultato trovato."
 "shell.palette.send":
   en: "Send request"
   es: "Enviar petición"

@@ -93,8 +93,6 @@ pub struct AppState {
     /// and from then on only changed by the Settings view, which also persists every change to
     /// `settings.toml`.
     pub settings: Settings,
-    /// The in-app updater: the downloaded update waiting for a restart, if any.
-    pub update: update::UpdateState,
     /// The colors the user chose for the environments (#217), read with the environment list
     /// (`AppView::refresh_environments`), never in render.
     pub env_colors: env_color::EnvColors,

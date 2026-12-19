@@ -15,9 +15,9 @@ use telaio_ui::components::OpenOnClickExt as _;
 use telaio_ui::components::{SearchableMenu, open_tooltip};
 
 use crate::state;
-use crate::state::update::{ManualUpdate, ReadyUpdate};
+use crate::state::update::needs_restart_confirmation;
+use crate::theme::PaletteExt;
 use crate::theme::metrics::{STATUS_BAR_BUTTON, STATUS_BAR_HEIGHT};
-use crate::theme::{Palette, PaletteExt};
 
 use super::components::{IconButton, NeutralButtonExt};
 use super::root::AppView;
@@ -130,14 +130,12 @@ impl AppView {
                     }))
             }))
             .child(div().flex_1())
-            .children(self.state.update.ready().map(|ready| {
-                if ready.is_manual_download() {
-                    render_update_download(weak.clone(), ready, self.manual_update(), &palette)
-                        .into_any_element()
-                } else {
-                    render_update_ready(weak.clone(), ready, &palette).into_any_element()
-                }
-            }))
+            .children(telaio_app::update::status_item(
+                &self.updater,
+                needs_restart_confirmation(&self.state.tabs),
+                &palette,
+                cx,
+            ))
             .children(
                 active_tab
                     .filter(|tab| tab.dirty)
@@ -154,72 +152,4 @@ impl AppView {
             )
             .into_any_element()
     }
-}
-
-/// The discreet "update ready" item: the restart click and the release notes link. Built from
-/// the stored update, no work beyond a few small clones.
-fn render_update_ready(
-    weak: WeakEntity<AppView>,
-    ready: &ReadyUpdate,
-    palette: &Palette,
-) -> impl IntoElement {
-    let notes_url = ready.notes_url.clone();
-    h_flex()
-        .items_center()
-        .gap(px(12.0))
-        .child(
-            h_flex()
-                .id("status-bar-update-restart")
-                .items_center()
-                .gap(px(6.0))
-                .cursor_pointer()
-                .text_color(palette.accent_text)
-                .hover(|style| style.underline())
-                .child(Icon::new(gpui_kit::assets::IconName::RefreshCw).small())
-                .child(t!("update.status.ready", version = ready.version.as_str()))
-                .on_click(move |_, window, cx| {
-                    let _ = weak.update(cx, |view, cx| view.request_update_restart(window, cx));
-                }),
-        )
-        .child(
-            div()
-                .id("status-bar-update-notes")
-                .cursor_pointer()
-                .hover(|style| style.underline())
-                .child(t!("update.status.notes"))
-                .on_click(move |_, _, cx| cx.open_url(&notes_url)),
-        )
-}
-
-/// The portable copy's "update available" item: nothing was downloaded, so a click opens the
-/// release page where the new zip is.
-fn render_update_download(
-    weak: WeakEntity<AppView>,
-    ready: &ReadyUpdate,
-    manual: ManualUpdate,
-    palette: &Palette,
-) -> impl IntoElement {
-    let notes_url = ready.notes_url.clone();
-    let version = ready.version.as_str();
-    let label = if manual == ManualUpdate::InstallScript {
-        t!("update.status.available_script", version = version)
-    } else {
-        t!("update.status.available", version = version)
-    };
-    h_flex()
-        .id("status-bar-update-download")
-        .items_center()
-        .gap(px(6.0))
-        .cursor_pointer()
-        .text_color(palette.accent_text)
-        .hover(|style| style.underline())
-        .child(Icon::new(gpui_kit::assets::IconName::Download).small())
-        .child(label)
-        .on_click(move |_, window, cx| {
-            if manual == ManualUpdate::InstallScript {
-                let _ = weak.update(cx, |view, cx| view.copy_update_command(window, cx));
-            } else {
-                cx.open_url(&notes_url);
-            }
-        })
 }

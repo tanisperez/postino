@@ -12,7 +12,7 @@ use postino_cli::display_identity;
 use rust_i18n::t;
 
 use crate::state::about::{self, AboutInfo};
-use crate::state::update::{CheckStatus, ManualUpdate, ReadyUpdate, updater_enabled};
+use crate::state::update::{CheckStatus, ManualUpdate, ReadyUpdate};
 use crate::theme::Palette;
 use crate::theme::metrics::{CONTROL_HEIGHT, RADIUS_LG};
 use crate::views::components::{PrimaryButton, SecondaryButton, switch_halo};
@@ -31,14 +31,15 @@ pub(super) struct AboutPane {
 
 impl AboutPane {
     /// Captures the pane's data from `view`.
-    pub(super) fn capture(view: &AppView) -> Self {
+    pub(super) fn capture(view: &AppView, cx: &App) -> Self {
+        let updater = view.updater.read(cx);
         Self {
             info: view.about_info.clone(),
-            enabled: updater_enabled(),
+            enabled: updater.enabled(),
             check_updates: view.state.settings.check_updates,
-            ready: view.state.update.ready().cloned(),
-            manual: view.manual_update(),
-            status: view.state.update.status(),
+            ready: updater.ready().cloned(),
+            manual: updater.manual_update(),
+            status: updater.status(),
         }
     }
 }
@@ -69,7 +70,7 @@ fn render_whats_new(weak: WeakEntity<AppView>) -> AnyElement {
         .icon(Icon::new(gpui_kit::assets::IconName::Sparkles))
         .on_click(move |_, window, cx| {
             window.close_dialog(cx);
-            let _ = weak.update(cx, |view, cx| view.open_whats_new_tab(cx));
+            let _ = weak.update(cx, |view, cx| view.open_whats_new_tab(window, cx));
         });
     LabeledRow::new(t!("whats_new.tab"), button)
         .description(t!("settings.about.whats_new_description"))
@@ -77,8 +78,8 @@ fn render_whats_new(weak: WeakEntity<AppView>) -> AnyElement {
 }
 
 /// The About footer's note: whether updates are checked or the build has no updater.
-pub(super) fn footer_text() -> SharedString {
-    if updater_enabled() {
+pub(super) fn footer_text(enabled: bool) -> SharedString {
+    if enabled {
         t!("settings.about.footer.updater")
     } else {
         t!("settings.about.footer.offline")

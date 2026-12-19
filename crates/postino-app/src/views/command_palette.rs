@@ -1,9 +1,9 @@
 //! The command palette (`Ctrl K` / `Cmd K`, and the title bar's search trigger): a centered overlay listing every open request,
 //! environment and built-in action, fuzzy-filtered as the user types.
 //!
-//! Built on gpui-component's `Command` with its own local matching turned off
-//! (`filterable(false)`): every item this module hands it is kept as given, already ranked and
-//! grouped by `state::palette::fuzzy_filter`. The palette's own `CommandState` entity is a real
+//! Built on telaio-ui's `CommandPalette` (gpui-component's `Command` with no matching of its
+//! own, the search row and the hints bar): every item this module hands it is kept as given, already ranked and
+//! grouped by `state::palette::fuzzy_filter` (telaio-ui's matcher). The palette's own `CommandState` entity is a real
 //! child of the render tree (`Command::render` returns it), so gpui redraws it on its own whenever
 //! the query changes; this module's content closure simply reads that query fresh on every repaint
 //! (the same "re-read on every repaint" pattern `views/settings.rs` documents) and rebuilds the
@@ -12,8 +12,7 @@
 //! `IndexPath.section` is always 0 for Requests, 1 for Environments, 2 for Actions, which is what
 //! lets `on_confirm` map straight back into `PaletteItemKind` without any extra bookkeeping.
 
-use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::command::{CommandGroup, CommandItem};
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -25,33 +24,13 @@ use crate::state::openapi_import::SourceKind;
 use crate::state::palette::{self, ActionId, PaletteItem, PaletteItemKind};
 use crate::theme::Palette;
 use crate::theme::{PaletteExt, PostinoColors};
-use crate::views::components::{
-    MODAL_INNER_RADIUS, MethodBadge, ModalPlacement, edit_menu_area, framed_dialog, modal_hints,
-    no_input_menu,
-};
+use crate::views::components::MethodBadge;
+use telaio_ui::components::command_palette::highlighted_with;
+use telaio_ui::components::{CommandPalette, PaletteHandles, palette_list, palette_row};
 
 use super::root::AppView;
 use super::{new_workspace, sidebar};
 
-/// Right margin of a row's shortcut hint, so the list's scrollbar does not sit on top of it.
-const SCROLLBAR_CLEARANCE: f32 = 6.0;
-
-/// Width of the palette overlay.
-const PALETTE_WIDTH: f32 = 560.0;
-/// Max height of the command list itself (excluding the search field). Generous enough that a
-/// small workspace like the sample one (a handful of requests, a couple of environments, the ten
-/// built-in actions) never needs to scroll at all, so the list's last row never ends up sitting
-/// flush against the dialog's own rounded bottom corner (see the bottom padding below for the
-/// case where a larger workspace still does need to scroll).
-const PALETTE_LIST_HEIGHT: f32 = 480.0;
-/// Bottom padding kept between the command list and the dialog's rounded bottom corner, so a cut
-/// (or merely the last) row never touches it directly.
-const PALETTE_BOTTOM_PADDING: f32 = 8.0;
-/// Height of the search row. `Command`'s own search field is `h_8` (2rem, so 26px at the 13px
-/// UI font) and cannot be resized, so the palette draws its own (see [`render_search_row`]).
-const SEARCH_ROW_HEIGHT: f32 = 50.0;
-/// Text size of the search field, larger than the UI font: it is the palette's main control.
-const SEARCH_TEXT_SIZE: f32 = 15.0;
 /// The three group headings, in the fixed order they are always shown (`Requests` first even
 /// when empty, matching `IndexPath.section` 0/1/2, see the module doc comment). Built on every
 /// repaint, so they follow the current language.
@@ -71,79 +50,11 @@ impl AppView {
             return;
         }
         let weak = cx.weak_entity();
-        let command_state = cx.new(|cx| CommandState::new(window, cx));
-        let search_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder(t!("shell.title_bar.search_hint")));
-        // Typing in the palette's own search field drives `Command`'s query, as its built-in
-        // field would. Owned by the dialog's builder below, so it ends with the dialog.
-        let query_subscription = window.subscribe(&search_input, cx, {
-            let command_state = command_state.clone();
-            move |input, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::Change) {
-                    let query = input.read(cx).value();
-                    command_state.update(cx, |state, cx| state.set_query(query, window, cx));
-                }
-            }
-        });
-        let focus_search_input = search_input.clone();
-        window.open_dialog(cx, move |dialog, window, _cx| {
-            let _ = &query_subscription;
-            let weak = weak.clone();
-            let command_state = command_state.clone();
-            let search_input = search_input.clone();
-            // Top-anchored rather than dead center (unlike the Settings modal):
-            // the design system does not cover the palette, and every well-known command
-            // palette (VS Code, Raycast, and our own "Ctrl K" search trigger in the title bar)
-            // opens near the top of the window, not centered.
-            framed_dialog(
-                dialog,
-                PALETTE_WIDTH,
-                None,
-                ModalPlacement::Top {
-                    fraction: 0.14,
-                    min: 48.0,
-                },
-                window,
-                move |_window, cx| {
-                    // On a short window the dialog caps the card's height: the list gives up
-                    // the room, never the hints bar.
-                    v_flex()
-                        .flex_1()
-                        .min_h_0()
-                        .child(
-                            v_flex()
-                                .flex_1()
-                                .min_h_0()
-                                .pb(px(PALETTE_BOTTOM_PADDING))
-                                .child(render_palette_content(
-                                    weak.clone(),
-                                    command_state.clone(),
-                                    search_input.clone(),
-                                    cx,
-                                )),
-                        )
-                        .child(modal_hints(
-                            [
-                                ("↑↓", t!("shell.palette.hint_navigate")),
-                                ("↵", t!("shell.palette.hint_open")),
-                                ("Esc", t!("shell.palette.hint_close")),
-                            ],
-                            cx,
-                        ))
-                        .into_any_element()
-                },
-            )
-        });
-        // Focus the search field only *after* `open_dialog` above: `Root::open_dialog` captures
-        // `window.focused(cx)` at the moment it runs as the handle to restore once the dialog
-        // closes. Focusing the search field first would make that capture point at the search
-        // field itself instead of whatever was focused before opening the palette, and closing
-        // the dialog would then try to restore focus to a handle that no longer renders anything
-        // (the `CommandState` is gone with the dialog), leaving nothing focused and every
-        // window-level shortcut (`Ctrl K`, `Ctrl S`, `Ctrl ,`, ...) dead until the next manual
-        // click. Doing it here keeps `Root`'s own capture correct while still autofocusing the
-        // field for the first keystroke.
-        focus_search_input.update(cx, |state, cx| state.focus(window, cx));
+        CommandPalette::new(t!("shell.title_bar.search_hint")).open(
+            window,
+            cx,
+            move |handles, _window, cx| render_palette_content(weak.clone(), handles, cx),
+        );
     }
 }
 
@@ -151,15 +62,14 @@ impl AppView {
 /// renders the `Command`.
 fn render_palette_content(
     weak: WeakEntity<AppView>,
-    command_state: Entity<CommandState>,
-    search_input: Entity<InputState>,
+    handles: &PaletteHandles,
     cx: &mut App,
 ) -> AnyElement {
     let Some(view) = weak.upgrade() else {
         return div().into_any_element();
     };
     let all_items = build_all_items(&view, cx);
-    let query = command_state.read(cx).query(cx).to_string();
+    let query = handles.query(cx).to_string();
     let ranked = palette::fuzzy_filter(&query, &all_items);
 
     // One ranked, ordered list of (item, matched char indices) per group, in `group_labels`'
@@ -178,7 +88,6 @@ fn render_palette_content(
     let active_environment = view.read(cx).state.active_environment.clone();
     let env_colors = view.read(cx).state.env_colors.clone();
     let palette = cx.palette();
-    let mono_font = cx.theme().mono_font_family.clone();
 
     // Captured by `on_confirm` below, in the same order and shape as the groups pushed onto
     // `Command`, so `IndexPath{section, row}` maps straight back to a `PaletteItemKind` (see the
@@ -188,32 +97,7 @@ fn render_palette_content(
         .map(|group| group.iter().map(|(item, _)| item.kind.clone()).collect())
         .collect();
 
-    // `Command` paints its own background, square unless bordered, over the modal card's rounded
-    // top corners (inside its border); the bottom ones sit below the list's padding, on the card.
-    let mut command = Command::new(&command_state)
-        .bordered(false)
-        .filterable(false)
-        .searchable(false)
-        .rounded_t(px(MODAL_INNER_RADIUS))
-        // `Command` paints the popover fill; the palette sits on the modal's own.
-        .bg(palette.modal)
-        .flex_1()
-        .min_h_0()
-        .max_h(px(PALETTE_LIST_HEIGHT))
-        .header(move |_, _, cx| render_search_row(&search_input, cx))
-        // gpui-component's own message has no Spanish or Galician translation.
-        .empty({
-            let muted = palette.fg_muted;
-            move |_, _, _| {
-                div()
-                    .py_6()
-                    .w_full()
-                    .text_center()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(t!("shell.palette.no_results").into_owned())
-            }
-        });
+    let mut command = palette_list(handles, cx);
 
     for (group_items, heading) in sections.iter().zip(group_labels()) {
         let mut group = CommandGroup::new().label(heading);
@@ -229,15 +113,14 @@ fn render_palette_content(
                 _ => None,
             };
             let row_palette = palette.clone();
-            let row_mono_font = mono_font.clone();
-            group = group.item(CommandItem::new().child(move |_, _| {
+            group = group.item(CommandItem::new().child(move |_, cx| {
                 render_item_row(
                     &item,
                     &matched,
                     is_active_environment,
                     env_color,
                     &row_palette,
-                    row_mono_font.clone(),
+                    cx,
                 )
             }));
         }
@@ -259,34 +142,6 @@ fn render_palette_content(
         .into_any_element()
 }
 
-/// The search row: the same icon and borderless field as `Command`'s built-in one, at
-/// [`SEARCH_ROW_HEIGHT`]. Rendered as `Command`'s header, inside its key context, so Up, Down,
-/// Enter and Escape typed in the field still move the selection, confirm and cancel.
-fn render_search_row(search_input: &Entity<InputState>, cx: &App) -> AnyElement {
-    h_flex()
-        .flex_none()
-        .h(px(SEARCH_ROW_HEIGHT))
-        .px_4()
-        .gap(px(10.0))
-        .items_center()
-        .child(
-            Icon::new(IconName::Search)
-                .size(px(15.0))
-                .text_color(cx.palette().fg_subtle),
-        )
-        .child(
-            edit_menu_area(search_input).flex_1().min_w_0().child(
-                Input::new(search_input)
-                    .context_menu(no_input_menu())
-                    .appearance(false)
-                    .text_size(px(SEARCH_TEXT_SIZE))
-                    .flex_1()
-                    .p_0(),
-            ),
-        )
-        .into_any_element()
-}
-
 /// Builds the full, unranked item list: every request in the open workspace, every environment
 /// (plus "No environment"), and every built-in action.
 fn build_all_items(view: &Entity<AppView>, cx: &mut App) -> Vec<PaletteItem> {
@@ -301,7 +156,7 @@ fn build_all_items(view: &Entity<AppView>, cx: &mut App) -> Vec<PaletteItem> {
     let environments: Vec<String> = read.env_rows.iter().map(|row| row.name.clone()).collect();
     let mut items = requests;
     items.extend(palette::environment_items(&environments));
-    items.extend(palette::action_items());
+    items.extend(palette::action_items(read.updater_enabled(cx)));
     items.extend(palette::openapi_update_items(&read.openapi_collections));
     let git_state = &read.git.read(cx).state;
     let git = match (
@@ -332,29 +187,14 @@ fn render_item_row(
     is_active_environment: bool,
     env_color: Option<EnvColor>,
     palette: &Palette,
-    mono_font: SharedString,
+    cx: &App,
 ) -> AnyElement {
-    let leading = render_leading(item, is_active_environment, env_color, palette);
-    let label = highlighted_label(&item.label, matched, palette.accent_text);
-
-    let mut row = h_flex()
-        .w_full()
-        .items_center()
-        .gap(px(8.0))
-        .child(leading)
-        .child(div().flex_1().min_w_0().truncate().child(label));
-    if let Some(shortcut) = &item.shortcut {
-        row = row.child(
-            div()
-                .flex_none()
-                .mr(px(SCROLLBAR_CLEARANCE))
-                .font_family(mono_font)
-                .text_size(px(10.5))
-                .text_color(palette.fg_subtle)
-                .child(shortcut.clone()),
-        );
-    }
-    row.into_any_element()
+    palette_row(
+        render_leading(item, is_active_environment, env_color, palette),
+        highlighted_with(&item.label, matched, palette.accent_text),
+        item.shortcut.clone().map(SharedString::from),
+        cx,
+    )
 }
 
 /// The leading marker of one row, per `item.kind`. `env_color` is the color of a named
@@ -459,29 +299,6 @@ fn action_icon(action: ActionId) -> gpui_kit::assets::IconName {
     }
 }
 
-/// Renders `label` with the characters at `matched` (char indices, as `fuzzy_filter` returns
-/// them) colored `match_color`, everything else in the ambient text color.
-fn highlighted_label(label: &str, matched: &[usize], match_color: Hsla) -> AnyElement {
-    let runs: Vec<(std::ops::Range<usize>, HighlightStyle)> = label
-        .char_indices()
-        .enumerate()
-        .filter(|(char_index, _)| matched.contains(char_index))
-        .map(|(_, (byte_start, character))| {
-            let byte_end = byte_start + character.len_utf8();
-            (
-                byte_start..byte_end,
-                HighlightStyle {
-                    color: Some(match_color),
-                    ..Default::default()
-                },
-            )
-        })
-        .collect();
-    StyledText::new(label.to_string())
-        .with_highlights(runs)
-        .into_any_element()
-}
-
 /// Executes a confirmed item: opens a request, switches environment, or runs a built-in action.
 fn execute_palette_item(
     weak: WeakEntity<AppView>,
@@ -542,7 +359,7 @@ fn execute_action(weak: WeakEntity<AppView>, action: ActionId, window: &mut Wind
         ActionId::NewWorkspace => new_workspace::open_new_workspace_dialog(weak, window, cx),
         ActionId::OpenWorkspace => sidebar::pick_workspace_folder(weak, window, cx),
         ActionId::ShowWhatsNew => {
-            let _ = weak.update(cx, |view, cx| view.open_whats_new_tab(cx));
+            let _ = weak.update(cx, |view, cx| view.open_whats_new_tab(window, cx));
         }
         ActionId::NewLoadTest => {
             let _ = weak.update(cx, |view, cx| view.open_new_load_test_tab(cx));

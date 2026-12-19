@@ -1,248 +1,51 @@
-//! The in-app updater's glue (#45): the single delayed check at startup, the manual check from
-//! the command palette, the restart confirmation and the installation. The decisions and the
-//! blocking work live in `state::update`; everything blocking runs on the background executor.
-//! Nothing here repeats or polls, so an idle window stays idle.
+//! The in-app updater's glue (#45): telaio-app's `Updater` runs the checks (one delayed at
+//! startup, then periodically while the setting is on), the downloads, the restart confirmation
+//! and the installation; Postino follows it and gives it the setting and the unsaved tabs.
 
-use std::rc::Rc;
-
-use gpui_kit::component::notification::Notification;
-use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
-use rust_i18n::t;
-use telaio_update::Platform;
+use telaio_app::update::Updater;
 
-use crate::state::update::{
-    self, CheckOutcome, INSTALL_COMMAND, InstallOutcome, ManualUpdate, ReadyUpdate, STARTUP_DELAY,
-    updater_enabled,
-};
+use crate::state::update::{SETUP, needs_restart_confirmation};
 
-use super::components::{ConfirmDialog, open_confirm_dialog};
 use super::root::AppView;
 
-/// The notification text for a newer version that this copy has to get by hand.
-fn available_text(manual: ManualUpdate, version: &str) -> String {
-    match manual {
-        ManualUpdate::PortableZip => t!("update.available_manual", version = version),
-        ManualUpdate::Download => t!("update.available_linux", version = version),
-        ManualUpdate::InstallScript => t!("update.available_script", version = version),
-    }
-    .into_owned()
-}
-
 impl AppView {
-    /// How this copy gets a new version when it downloads nothing.
-    pub(crate) fn manual_update(&self) -> ManualUpdate {
-        update::manual_update(Platform::current(), self.about_info.install_script)
+    /// The updater of this window, following the `check_updates` setting. The window repaints
+    /// when it changes, for the status bar item and an open Settings, "About".
+    pub(crate) fn new_updater(check_updates: bool, cx: &mut Context<Self>) -> Entity<Updater> {
+        let updater = cx.new(|cx| Updater::new(&SETUP, check_updates, cx));
+        cx.observe(&updater, |_, _, cx| cx.notify()).detach();
+        updater
     }
 
-    /// Copies [`INSTALL_COMMAND`] for a copy installed by the install script, which updates by
-    /// running it again.
+    /// Whether this copy has the in-app updater. Cheap.
+    pub(crate) fn updater_enabled(&self, cx: &App) -> bool {
+        self.updater.read(cx).enabled()
+    }
+
+    /// Copies the install command, for a script install under a prefix that needs root.
     pub(crate) fn copy_update_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(INSTALL_COMMAND.to_string()));
-        window.push_notification(
-            Notification::info(t!("update.command_copied", command = INSTALL_COMMAND).into_owned()),
-            cx,
-        );
+        self.updater
+            .update(cx, |updater, cx| updater.copy_install_command(window, cx));
     }
 
-    /// Schedules the one automatic check, [`STARTUP_DELAY`] after startup. A no-op unless the
-    /// build has an updater and the setting is on. Failures are only logged.
-    pub(crate) fn schedule_startup_update_check(&mut self, cx: &mut Context<Self>) {
-        let setting = self.state.settings.check_updates;
-        if !update::should_check_at_startup(updater_enabled(), setting) {
-            return;
-        }
-        let Some(platform) = Platform::current() else {
-            return;
-        };
-        let portable = self.about_info.portable;
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(STARTUP_DELAY).await;
-            // The setting may have been turned off during the delay.
-            let start = this
-                .update(cx, |view, cx| {
-                    let start =
-                        view.state.settings.check_updates && view.state.update.begin_check();
-                    if start {
-                        cx.notify();
-                    }
-                    start
-                })
-                .unwrap_or(false);
-            if !start {
-                return;
-            }
-            let result = cx
-                .background_spawn(async move { update::check_and_download(platform, portable) })
-                .await;
-            // One repaint per change, for the status bar and an open Settings, "About".
-            let _ = this.update(cx, |view, cx| {
-                match result {
-                    Ok(outcome) => view.state.update.finish_check(&outcome),
-                    Err(error) => {
-                        view.state.update.fail_check();
-                        log::warn!("update check failed: {error}");
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// The command palette's "Check for updates": runs the check whatever the setting says and
-    /// reports the result in a notification.
+    /// The command palette's and About's "Check for updates": runs the check whatever the
+    /// setting says and reports the result in a notification.
     pub(crate) fn check_for_updates_manually(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(platform) = Platform::current().filter(|_| updater_enabled()) else {
-            return;
-        };
-        // With an update already ready, check anyway: a newer version may have come out since
-        // (#300). There is no check flag to raise then, a second click only checks twice.
-        let had_ready = self.state.update.ready().is_some();
-        if !had_ready && !self.state.update.begin_check() {
-            return;
-        }
-        window.push_notification(Notification::info(t!("update.checking").into_owned()), cx);
-        cx.notify();
-        let portable = self.about_info.portable;
-        let manual = self.manual_update();
-        cx.spawn_in(window, async move |this, cx| {
-            let result = cx
-                .background_spawn(async move { update::check_and_download(platform, portable) })
-                .await;
-            let _ = this.update_in(cx, |view, window, cx| {
-                let notification = match result {
-                    Ok(outcome) => {
-                        let replaced = update::keep_latest(&mut view.state.update, &outcome);
-                        if !had_ready {
-                            view.state.update.finish_check(&outcome);
-                        }
-                        match outcome {
-                            CheckOutcome::Ready(ready) if had_ready && !replaced => {
-                                Notification::info(
-                                    t!("update.already_ready", version = ready.version.as_str())
-                                        .into_owned(),
-                                )
-                            }
-                            CheckOutcome::UpToDate => Notification::success(
-                                t!("update.up_to_date", version = update::CURRENT_VERSION)
-                                    .into_owned(),
-                            ),
-                            CheckOutcome::Ready(ready) => {
-                                let version = ready.version.as_str();
-                                let text = if ready.is_manual_download() {
-                                    available_text(manual, version)
-                                } else {
-                                    t!("update.found", version = version).into_owned()
-                                };
-                                Notification::info(text)
-                            }
-                        }
-                    }
-                    Err(error) => {
-                        if !had_ready {
-                            view.state.update.fail_check();
-                        }
-                        log::warn!("update check failed: {error}");
-                        Notification::error(
-                            t!("update.check_failed", error = error.to_string()).into_owned(),
-                        )
-                    }
-                };
-                window.push_notification(notification, cx);
-                cx.notify();
-            });
-        })
-        .detach();
+        self.updater
+            .update(cx, |updater, cx| updater.check_manually(window, cx));
     }
 
-    /// The status bar's "restart" click: confirms first when a tab has unsaved changes, then
-    /// installs. Nothing installs without this click.
+    /// The "restart" click: confirms first when a tab has unsaved changes, then installs.
     pub(crate) fn request_update_restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.update.ready().is_none() {
-            return;
-        }
-        if !update::needs_restart_confirmation(&self.state.tabs) {
-            self.install_update(window, cx);
-            return;
-        }
-        let weak = cx.weak_entity();
-        open_confirm_dialog(
-            window,
-            cx,
-            ConfirmDialog {
-                title: t!("update.confirm.title").into(),
-                text: t!("update.confirm.text").into(),
-                confirm_label: t!("update.confirm.restart").into(),
-                destructive: true,
-                icon: None,
-                show_cancel: true,
-                on_confirm: Rc::new(move |window, cx| {
-                    let _ = weak.update(cx, |view, cx| view.install_update(window, cx));
-                }),
-            },
-        );
-    }
-
-    /// Installs the ready update on the background executor, then quits (the installer or the
-    /// swap script takes over) or explains why it could not.
-    fn install_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(platform) = Platform::current() else {
-            return;
-        };
-        let Some(ready) = self.state.update.begin_install() else {
-            return;
-        };
-        let exe = std::env::current_exe().unwrap_or_default();
-        let portable = self.about_info.portable;
-        cx.spawn_in(window, async move |this, cx| {
-            // The ready update may be days old: install the latest version (#300).
-            let (ready, outcome) = cx
-                .background_spawn(async move {
-                    let ready = update::latest_ready(platform, portable, ready);
-                    log::info!("installing update {}", ready.version);
-                    let outcome = update::start_install(platform, &ready, &exe);
-                    (ready, outcome)
-                })
-                .await;
-            let _ = this.update_in(cx, |view, window, cx| {
-                view.finish_install(outcome, &ready, window, cx);
-            });
-        })
-        .detach();
-    }
-
-    fn finish_install(
-        &mut self,
-        outcome: InstallOutcome,
-        ready: &ReadyUpdate,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match outcome {
-            InstallOutcome::Quit => cx.quit(),
-            InstallOutcome::Fallback => {
-                self.state.update.fail_install();
-                log::warn!("update {} cannot be installed in place", ready.version);
-                cx.open_url(&ready.notes_url);
-                window.push_notification(
-                    Notification::warning(t!("update.fallback").into_owned()),
-                    cx,
-                );
-            }
-            InstallOutcome::Failed(error) => {
-                self.state.update.fail_install();
-                log::warn!("installing update {} failed: {error}", ready.version);
-                window.push_notification(
-                    Notification::error(t!("update.install_failed", error = error).into_owned()),
-                    cx,
-                );
-            }
-        }
+        let unsaved = needs_restart_confirmation(&self.state.tabs);
+        self.updater.update(cx, |updater, cx| {
+            updater.request_restart(unsaved, window, cx)
+        });
     }
 }

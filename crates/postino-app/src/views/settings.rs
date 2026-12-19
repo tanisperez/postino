@@ -80,6 +80,7 @@ impl AppView {
         log::info!("settings changed: {:?}", self.state.settings);
         state::settings::save_settings(&self.state.settings);
         self.sync_settings_selects(false, window, cx);
+        self.follow_show_whats_new(cx);
         cx.notify();
     }
 
@@ -170,6 +171,8 @@ impl AppView {
     /// Turns the automatic update check at startup on or off.
     fn set_check_updates(&mut self, enabled: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.state.settings.check_updates = enabled;
+        self.updater
+            .update(cx, |updater, cx| updater.set_check_setting(enabled, cx));
         self.apply_settings_live(window, cx);
     }
 
@@ -271,7 +274,7 @@ fn render_settings_body(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
     let settings = view.read(cx).state.settings.clone();
     let category = view.read(cx).settings_category;
     let about =
-        (category == SettingsCategory::About).then(|| about::AboutPane::capture(view.read(cx)));
+        (category == SettingsCategory::About).then(|| about::AboutPane::capture(view.read(cx), cx));
     let git = (category == SettingsCategory::Git)
         .then(|| view.read(cx).git_settings.clone())
         .flatten();
@@ -334,7 +337,7 @@ fn render_settings_body(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
             cx,
         ));
     let layout = if about.is_some() {
-        layout.footer(about::footer_text(), div())
+        layout.footer(about::footer_text(view.read(cx).updater_enabled(cx)), div())
     } else {
         layout.footer(
             t!("settings.footer.applied"),
