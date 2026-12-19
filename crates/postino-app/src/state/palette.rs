@@ -233,7 +233,7 @@ pub fn environment_items(environments: &[String]) -> Vec<PaletteItem> {
 
 /// Builds the "Actions" group's items: every [`ActionId`], in the order the palette lists them,
 /// with the shortcut hint of the ones that have a real key binding (`main.rs`'s `bind_keys`).
-pub fn action_items() -> Vec<PaletteItem> {
+pub fn action_items(updates: bool) -> Vec<PaletteItem> {
     let mut items = vec![
         action_item(
             ActionId::Send,
@@ -311,7 +311,7 @@ pub fn action_items() -> Vec<PaletteItem> {
             None,
         ),
     ];
-    if super::update::updater_enabled() {
+    if updates {
         items.push(action_item(
             ActionId::CheckForUpdates,
             t!("shell.palette.check_for_updates"),
@@ -513,8 +513,15 @@ mod tests {
 
     #[test]
     fn action_items_cover_every_action_id() {
-        let items = action_items();
+        let items = action_items(false);
         assert_eq!(items.len(), 19);
+        let with_updates = action_items(true);
+        assert_eq!(with_updates.len(), 20);
+        assert!(
+            with_updates
+                .iter()
+                .any(|item| item.kind == PaletteItemKind::Action(ActionId::CheckForUpdates))
+        );
         assert!(
             items
                 .iter()
