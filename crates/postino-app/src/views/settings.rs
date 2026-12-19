@@ -20,11 +20,12 @@ use rust_i18n::t;
 use telaio_app::logging;
 use telaio_ui::ColorTheme;
 use telaio_ui::components::{
-    LabeledRow, NumberStepper, SectionHeading, SettingsCategory as NavCategory, SettingsLayout,
-    ThemePicker, settings_dialog,
+    LabeledRow, NumberStepper, SectionHeading, SegmentedControl, SegmentedItem,
+    SettingsCategory as NavCategory, SettingsLayout, ThemePicker, settings_dialog,
 };
 
 use crate::state;
+use crate::state::editor_settings::{CursorShapeChoice, LineHeightChoice, OccurrencesColor};
 use crate::state::features::Feature;
 use crate::state::locale::{self, LanguageChoice};
 use crate::state::number::format_decimal;
@@ -242,6 +243,27 @@ impl AppView {
         self.apply_settings_live(window, cx);
     }
 
+    /// Changes one setting with `change`, then applies and saves them all.
+    fn change_settings(
+        &mut self,
+        change: impl FnOnce(&mut Settings),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        change(&mut self.state.settings);
+        self.apply_settings_live(window, cx);
+    }
+
+    /// Picks the color of the occurrences.
+    fn set_occurrences_color(
+        &mut self,
+        color: OccurrencesColor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_settings(|settings| settings.occurrences_color = color, window, cx);
+    }
+
     /// Restores `Settings::default()` ("Reset to
     /// defaults").
     fn reset_settings_to_defaults(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -305,6 +327,7 @@ fn render_settings_body(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
     let categories = shown.iter().map(|category| {
         let icon = match category {
             SettingsCategory::Appearance => gpui_kit::assets::IconName::Palette,
+            SettingsCategory::Editor => gpui_kit::assets::IconName::SquarePen,
             SettingsCategory::Requests => gpui_kit::assets::IconName::Globe,
             SettingsCategory::Git => gpui_kit::assets::IconName::GitBranch,
             SettingsCategory::Features => gpui_kit::assets::IconName::Blocks,
@@ -380,8 +403,14 @@ fn render_sections(
             render_language_section(&selects.language),
             render_color_theme_section(weak.clone(), settings.color_theme),
             render_theme_section(weak.clone(), settings.theme),
-            render_interface_section(weak.clone(), palette, settings, selects),
-            render_editor_section(weak, palette, settings, selects, mono_font_family),
+            render_interface_section(weak, settings, selects),
+        ],
+        SettingsCategory::Editor => vec![
+            render_font_section(weak.clone(), settings, selects, mono_font_family),
+            render_display_section(weak.clone(), palette, settings),
+            render_cursor_section(weak.clone(), palette, settings),
+            render_occurrences_section(weak, palette, settings, selects),
+            render_json_section(palette, settings, selects, mono_font_family),
         ],
         SettingsCategory::Requests => vec![
             render_tls_section(weak, palette, settings, &selects.tls),
@@ -488,10 +517,9 @@ fn render_theme_section(weak: WeakEntity<AppView>, current: ThemeChoice) -> AnyE
         .into_any_element()
 }
 
-/// The "Interface" section: the UI font picker, its size stepper and the welcome tab switch.
+/// The "Interface" section: the UI font picker and its size stepper.
 fn render_interface_section(
     weak: WeakEntity<AppView>,
-    palette: &Palette,
     settings: &Settings,
     selects: &SelectHandles,
 ) -> AnyElement {
@@ -509,45 +537,40 @@ fn render_interface_section(
             t!("settings.font_size"),
             font_size_stepper(
                 "settings-ui-size",
-                weak.clone(),
+                weak,
                 settings.ui_font_size,
                 state::settings::UI_FONT_SIZE_STEP,
                 state::settings::UI_FONT_SIZE_RANGE,
                 |view, size, window, cx| view.set_ui_font_size(size, window, cx),
             ),
         ))
-        .child(
-            LabeledRow::new(
-                t!("settings.interface.whats_new"),
-                switch_halo(
-                    "settings-show-whats-new-halo",
-                    Switch::new("settings-show-whats-new")
-                        .checked(settings.show_whats_new)
-                        .on_click(move |checked, window, cx| {
-                            let checked = *checked;
-                            let _ = weak.update(cx, |view, cx| {
-                                view.set_show_whats_new(checked, window, cx)
-                            });
-                        }),
-                    palette,
-                ),
-            )
-            .description(t!("settings.interface.whats_new_description")),
-        )
         .into_any_element()
 }
 
-/// The "Editor" section: the monospace font picker, its size stepper, and the live JSON preview.
-fn render_editor_section(
+/// The "Font" section of Editor: the monospace font picker, its size and the line height, as
+/// ted's.
+fn render_font_section(
     weak: WeakEntity<AppView>,
-    palette: &Palette,
     settings: &Settings,
     selects: &SelectHandles,
     mono_font_family: &SharedString,
 ) -> AnyElement {
+    let mut heights = SegmentedControl::new("settings-line-height");
+    for choice in LineHeightChoice::ALL {
+        let weak = weak.clone();
+        heights = heights.item(
+            SegmentedItem::new(choice.label())
+                .selected(choice == settings.line_height)
+                .on_click(move |window, cx| {
+                    let _ = weak.update(cx, |view, cx| {
+                        view.change_settings(|settings| settings.line_height = choice, window, cx)
+                    });
+                }),
+        );
+    }
     v_flex()
         .gap(px(14.0))
-        .child(SectionHeading::new(t!("settings.editor.title")))
+        .child(SectionHeading::new(t!("settings.font.title")))
         .child(LabeledRow::new(
             t!("settings.editor.mono_font"),
             render_select(
@@ -560,13 +583,163 @@ fn render_editor_section(
             t!("settings.font_size"),
             font_size_stepper(
                 "settings-mono-size",
-                weak.clone(),
+                weak,
                 settings.mono_font_size,
                 state::settings::MONO_FONT_SIZE_STEP,
                 state::settings::MONO_FONT_SIZE_RANGE,
                 |view, size, window, cx| view.set_mono_font_size(size, window, cx),
             ),
         ))
+        .child(
+            LabeledRow::new(t!("settings.font.line_height"), heights)
+                .description(t!("settings.font.line_height_description")),
+        )
+        .into_any_element()
+}
+
+/// The "Display" section of Editor: line numbers, the current line, indent guides and wrap.
+fn render_display_section(
+    weak: WeakEntity<AppView>,
+    palette: &Palette,
+    settings: &Settings,
+) -> AnyElement {
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!("settings.display.title")))
+        .child(LabeledRow::new(
+            t!("settings.display.line_numbers"),
+            setting_switch(
+                "settings-line-numbers",
+                weak.clone(),
+                palette,
+                settings.line_numbers,
+                |settings, on| settings.line_numbers = on,
+            ),
+        ))
+        .child(LabeledRow::new(
+            t!("settings.display.current_line"),
+            setting_switch(
+                "settings-current-line",
+                weak.clone(),
+                palette,
+                settings.highlight_current_line,
+                |settings, on| settings.highlight_current_line = on,
+            ),
+        ))
+        .child(LabeledRow::new(
+            t!("settings.display.indent_guides"),
+            setting_switch(
+                "settings-indent-guides",
+                weak.clone(),
+                palette,
+                settings.indent_guides,
+                |settings, on| settings.indent_guides = on,
+            ),
+        ))
+        .child(
+            LabeledRow::new(
+                t!("settings.display.word_wrap"),
+                setting_switch(
+                    "settings-word-wrap",
+                    weak,
+                    palette,
+                    settings.word_wrap,
+                    |settings, on| settings.word_wrap = on,
+                ),
+            )
+            .description(t!("settings.display.word_wrap_description")),
+        )
+        .into_any_element()
+}
+
+/// The "Cursor" section of Editor: its shape and whether it blinks.
+fn render_cursor_section(
+    weak: WeakEntity<AppView>,
+    palette: &Palette,
+    settings: &Settings,
+) -> AnyElement {
+    let mut shapes = SegmentedControl::new("settings-cursor-shape");
+    for shape in CursorShapeChoice::ALL {
+        let weak = weak.clone();
+        shapes = shapes.item(
+            SegmentedItem::new(shape.label())
+                .selected(shape == settings.cursor_shape)
+                .on_click(move |window, cx| {
+                    let _ = weak.update(cx, |view, cx| {
+                        view.change_settings(|settings| settings.cursor_shape = shape, window, cx)
+                    });
+                }),
+        );
+    }
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!("settings.cursor.title")))
+        .child(LabeledRow::new(t!("settings.cursor.shape"), shapes))
+        .child(
+            LabeledRow::new(
+                t!("settings.cursor.blink"),
+                setting_switch(
+                    "settings-cursor-blink",
+                    weak,
+                    palette,
+                    settings.cursor_blink,
+                    |settings, on| settings.cursor_blink = on,
+                ),
+            )
+            .description(t!("settings.cursor.blink_description")),
+        )
+        .into_any_element()
+}
+
+/// The "Occurrences" section of Editor: whether selecting a word marks the others, and in which
+/// color.
+fn render_occurrences_section(
+    weak: WeakEntity<AppView>,
+    palette: &Palette,
+    settings: &Settings,
+    selects: &SelectHandles,
+) -> AnyElement {
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!("settings.occurrences.title")))
+        .child(
+            LabeledRow::new(
+                t!("settings.occurrences.highlight"),
+                setting_switch(
+                    "settings-occurrences",
+                    weak,
+                    palette,
+                    settings.highlight_occurrences,
+                    |settings, on| settings.highlight_occurrences = on,
+                ),
+            )
+            .description(t!("settings.occurrences.highlight_description")),
+        )
+        .child(
+            LabeledRow::new(
+                t!("settings.occurrences.color"),
+                render_select(
+                    "settings-occurrences-color",
+                    &selects.occurrences_color,
+                    None,
+                ),
+            )
+            .description(t!("settings.occurrences.color_description")),
+        )
+        .into_any_element()
+}
+
+/// The "JSON" section of Editor: the indentation and the live preview, in the editor's font,
+/// size and line height.
+fn render_json_section(
+    palette: &Palette,
+    settings: &Settings,
+    selects: &SelectHandles,
+    mono_font_family: &SharedString,
+) -> AnyElement {
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!("settings.json.title")))
         .child(
             LabeledRow::new(
                 t!("settings.editor.indent"),
@@ -577,10 +750,32 @@ fn render_editor_section(
         .child(render_json_preview(
             palette,
             mono_font_family.clone(),
-            settings.mono_font_size,
-            settings.json_indent,
+            settings,
         ))
         .into_any_element()
+}
+
+/// A switch for one setting of Settings, Editor, that applies and saves on click.
+fn setting_switch(
+    id: &'static str,
+    weak: WeakEntity<AppView>,
+    palette: &Palette,
+    checked: bool,
+    set: fn(&mut Settings, bool),
+) -> AnyElement {
+    switch_halo(
+        SharedString::from(format!("{id}-halo")),
+        Switch::new(id)
+            .checked(checked)
+            .on_click(move |checked, window, cx| {
+                let checked = *checked;
+                let _ = weak.update(cx, |view, cx| {
+                    view.change_settings(|settings| set(settings, checked), window, cx)
+                });
+            }),
+        palette,
+    )
+    .into_any_element()
 }
 
 /// The "TLS" section of the Requests pane: which certificates are trusted and what to do with an
@@ -723,14 +918,16 @@ fn font_size_stepper(
         })
 }
 
-/// The Editor section's live preview: a syntax-highlighted JSON snippet in the chosen monospace
-/// font and size, indented by `indent` spaces as the Format button and the Pretty view would.
+/// The JSON section's live preview: a syntax-highlighted JSON snippet in the chosen monospace
+/// font, size and line height, indented as the Format button and the Pretty view would.
 fn render_json_preview(
     palette: &Palette,
     mono_font_family: SharedString,
-    size: f32,
-    indent: usize,
+    settings: &Settings,
 ) -> AnyElement {
+    let size = settings.mono_font_size;
+    let indent = settings.json_indent;
+    let line_height = crate::theme::line_height(settings.line_height).of(px(size));
     let pad = || json_span(" ".repeat(indent), palette.fg_muted);
     let line = || h_flex().items_baseline();
     div()
@@ -744,7 +941,7 @@ fn render_json_preview(
             v_flex()
                 .font_family(mono_font_family)
                 .text_size(px(size))
-                .line_height(relative(1.6))
+                .line_height(line_height)
                 .child(line().child(json_span("{", palette.fg_muted)))
                 .child(
                     line()

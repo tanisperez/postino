@@ -15,6 +15,7 @@ use super::features::Features;
 use telaio_ui::ColorTheme;
 
 use super::config::config_dir;
+use super::editor_settings::{CursorShapeChoice, LineHeightChoice, OccurrencesColor};
 use super::locale::LanguageChoice;
 
 pub use telaio_app::logging::LogLevel;
@@ -84,9 +85,11 @@ impl ThemeChoice {
 /// A category of the Settings view's left nav.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsCategory {
-    /// Theme, fonts and sizes.
+    /// Language, theme, mode and the interface font.
     #[default]
     Appearance,
+    /// The editors' font, display, cursor, occurrences and JSON (#317).
+    Editor,
     /// How requests are sent (TLS certificates).
     Requests,
     /// The git executable, syncing, pulling and the safety checks.
@@ -101,8 +104,9 @@ pub enum SettingsCategory {
 
 impl SettingsCategory {
     /// Every category, in the order the nav lists them.
-    pub const ALL: [SettingsCategory; 6] = [
+    pub const ALL: [SettingsCategory; 7] = [
         SettingsCategory::Appearance,
+        SettingsCategory::Editor,
         SettingsCategory::Requests,
         SettingsCategory::Git,
         SettingsCategory::Features,
@@ -114,6 +118,7 @@ impl SettingsCategory {
     pub fn label(self) -> String {
         match self {
             SettingsCategory::Appearance => t!("settings.category.appearance"),
+            SettingsCategory::Editor => t!("settings.category.editor"),
             SettingsCategory::Requests => t!("common.requests"),
             SettingsCategory::Git => t!("settings.category.git"),
             SettingsCategory::Features => t!("settings.category.features"),
@@ -278,6 +283,25 @@ pub struct Settings {
     pub mono_font: String,
     /// The monospace font size, in points, clamped to [`MONO_FONT_SIZE_RANGE`].
     pub mono_font_size: f32,
+    /// The height of a line of the editors (#317).
+    pub line_height: LineHeightChoice,
+    /// Whether the editors show the line numbers.
+    pub line_numbers: bool,
+    /// Whether the editors tint the line of the cursor.
+    pub highlight_current_line: bool,
+    /// Whether the editors draw the indent guides.
+    pub indent_guides: bool,
+    /// Whether long lines wrap in the request body and the scripts. A response has its own Wrap
+    /// toggle (#304).
+    pub word_wrap: bool,
+    /// The shape of the cursor.
+    pub cursor_shape: CursorShapeChoice,
+    /// Whether the cursor blinks.
+    pub cursor_blink: bool,
+    /// Whether selecting a word marks its other occurrences in the same editor.
+    pub highlight_occurrences: bool,
+    /// The color of those occurrences.
+    pub occurrences_color: OccurrencesColor,
     /// Spaces per nesting level when Postino formats JSON: the request body's Format button and the
     /// response's Pretty view. One of [`JSON_INDENT_OPTIONS`].
     pub json_indent: usize,
@@ -332,6 +356,15 @@ impl Default for Settings {
             ui_font_size: 13.0,
             mono_font: "Geist Mono".to_string(),
             mono_font_size: 12.5,
+            line_height: LineHeightChoice::Normal,
+            line_numbers: true,
+            highlight_current_line: true,
+            indent_guides: true,
+            word_wrap: false,
+            cursor_shape: CursorShapeChoice::Bar,
+            cursor_blink: false,
+            highlight_occurrences: false,
+            occurrences_color: OccurrencesColor::Theme,
             json_indent: 2,
             invalid_tls_certificates: InvalidTlsCertificates::default(),
             system_certificates: true,
@@ -388,19 +421,6 @@ pub fn save_settings(settings: &Settings) {
 /// Settings view's "Saved to" line, shortened with `~` by `state::format::shorten_path`.
 pub fn settings_path() -> Option<PathBuf> {
     config_dir().map(|base| base.join(SETTINGS_FILE))
-}
-
-/// Builds the options for a font picker: `bundled` first, always, then every other entry of
-/// `installed` (as returned by `cx.text_system().all_font_names()`, already sorted), skipping the
-/// bundled family's own name if it repeats there and de-duplicating.
-pub fn font_options(bundled: &str, installed: &[String]) -> Vec<String> {
-    let mut options = vec![bundled.to_string()];
-    for name in installed {
-        if name != bundled && !options.contains(name) {
-            options.push(name.clone());
-        }
-    }
-    options
 }
 
 /// Reads and parses `<base>/settings.toml`. Split out from [`load_settings`] so tests can
@@ -460,6 +480,33 @@ fn parse_settings(content: &str) -> Settings {
         .and_then(as_f32)
         .map(|size| size.clamp(*MONO_FONT_SIZE_RANGE.start(), *MONO_FONT_SIZE_RANGE.end()))
         .unwrap_or(defaults.mono_font_size);
+    let text = |key: &str| {
+        table
+            .and_then(|table| table.get(key))
+            .and_then(toml::Value::as_str)
+    };
+    let flag = |key: &str| {
+        table
+            .and_then(|table| table.get(key))
+            .and_then(toml::Value::as_bool)
+    };
+    let line_height = text("line_height")
+        .and_then(LineHeightChoice::parse)
+        .unwrap_or(defaults.line_height);
+    let cursor_shape = text("cursor_shape")
+        .and_then(CursorShapeChoice::parse)
+        .unwrap_or(defaults.cursor_shape);
+    let occurrences_color = text("occurrences_color")
+        .and_then(OccurrencesColor::parse)
+        .unwrap_or(defaults.occurrences_color);
+    let line_numbers = flag("line_numbers").unwrap_or(defaults.line_numbers);
+    let highlight_current_line =
+        flag("highlight_current_line").unwrap_or(defaults.highlight_current_line);
+    let indent_guides = flag("indent_guides").unwrap_or(defaults.indent_guides);
+    let word_wrap = flag("word_wrap").unwrap_or(defaults.word_wrap);
+    let cursor_blink = flag("cursor_blink").unwrap_or(defaults.cursor_blink);
+    let highlight_occurrences =
+        flag("highlight_occurrences").unwrap_or(defaults.highlight_occurrences);
     let json_indent = table
         .and_then(|table| table.get("json_indent"))
         .and_then(toml::Value::as_integer)
@@ -544,6 +591,15 @@ fn parse_settings(content: &str) -> Settings {
         ui_font_size,
         mono_font,
         mono_font_size,
+        line_height,
+        line_numbers,
+        highlight_current_line,
+        indent_guides,
+        word_wrap,
+        cursor_shape,
+        cursor_blink,
+        highlight_occurrences,
+        occurrences_color,
         json_indent,
         invalid_tls_certificates,
         system_certificates,
@@ -675,6 +731,15 @@ mod tests {
             ui_font_size: 14.0,
             mono_font: "Fira Code".to_string(),
             mono_font_size: 13.5,
+            line_height: LineHeightChoice::Relaxed,
+            line_numbers: false,
+            highlight_current_line: false,
+            indent_guides: false,
+            word_wrap: true,
+            cursor_shape: CursorShapeChoice::Underline,
+            cursor_blink: true,
+            highlight_occurrences: true,
+            occurrences_color: OccurrencesColor::Custom(0x12ab9f),
             json_indent: 4,
             invalid_tls_certificates: InvalidTlsCertificates::Reject,
             system_certificates: false,
@@ -958,31 +1023,5 @@ mod tests {
     fn labels_are_translated_with_the_requested_locale() {
         assert_eq!(t!("common.requests", locale = "es"), "Peticiones");
         assert_eq!(t!("settings.tls.reject", locale = "gl"), "Rexeitar");
-    }
-
-    #[test]
-    fn font_options_puts_the_bundled_family_first() {
-        let installed = vec![
-            "Arial".to_string(),
-            "Geist".to_string(),
-            "Fira Code".to_string(),
-        ];
-        assert_eq!(
-            font_options("Geist", &installed),
-            vec![
-                "Geist".to_string(),
-                "Arial".to_string(),
-                "Fira Code".to_string()
-            ]
-        );
-    }
-
-    #[test]
-    fn font_options_deduplicates() {
-        let installed = vec!["Arial".to_string(), "Arial".to_string()];
-        assert_eq!(
-            font_options("Geist", &installed),
-            vec!["Geist".to_string(), "Arial".to_string()]
-        );
     }
 }

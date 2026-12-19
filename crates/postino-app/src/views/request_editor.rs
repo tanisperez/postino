@@ -283,10 +283,10 @@ fn make_script_editor(
         let state =
             telaio_editor::EditorState::with_text(text, telaio_editor::Language::JavaScript);
         let mut view = telaio_editor::EditorView::new(state, cx);
-        view.set_display(
-            telaio_editor::EditorDisplay {
+        view.adjust_display(
+            |display| telaio_editor::EditorDisplay {
                 minimap: false,
-                ..telaio_editor::EditorDisplay::default()
+                ..display
             },
             cx,
         );
@@ -563,10 +563,10 @@ impl RequestEditorEntities {
                 let this = cx.entity().downgrade();
                 let state = telaio_editor::EditorState::with_text(text, language);
                 let mut view = telaio_editor::EditorView::new(state, cx);
-                view.set_display(
-                    telaio_editor::EditorDisplay {
+                view.adjust_display(
+                    |display| telaio_editor::EditorDisplay {
                         minimap: false,
-                        ..telaio_editor::EditorDisplay::default()
+                        ..display
                     },
                     cx,
                 );
@@ -623,10 +623,10 @@ impl RequestEditorEntities {
                 telaio_editor::Language::Markdown,
             );
             let mut view = telaio_editor::EditorView::new(state, cx);
-            view.set_display(
-                telaio_editor::EditorDisplay {
+            view.adjust_display(
+                |display| telaio_editor::EditorDisplay {
                     minimap: false,
-                    ..telaio_editor::EditorDisplay::default()
+                    ..display
                 },
                 cx,
             );

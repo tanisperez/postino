@@ -213,14 +213,14 @@ fn render_snippet_body(
             let editor = cx.new(|cx| {
                 let mut editor = EditorView::new(EditorState::with_text(&text, highlight), cx);
                 editor.set_read_only(true, cx);
-                editor.set_display(
-                    EditorDisplay {
+                editor.adjust_display(
+                    |display| EditorDisplay {
                         minimap: false,
                         current_line: false,
                         folding: false,
                         find: false,
                         goto_line: false,
-                        ..EditorDisplay::default()
+                        ..display
                     },
                     cx,
                 );

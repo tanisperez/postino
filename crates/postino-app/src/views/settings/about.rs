@@ -24,6 +24,7 @@ pub(super) struct AboutPane {
     info: AboutInfo,
     enabled: bool,
     check_updates: bool,
+    show_whats_new: bool,
     ready: Option<ReadyUpdate>,
     manual: ManualUpdate,
     status: CheckStatus,
@@ -37,6 +38,7 @@ impl AboutPane {
             info: view.about_info.clone(),
             enabled: updater.enabled(),
             check_updates: view.state.settings.check_updates,
+            show_whats_new: view.state.settings.show_whats_new,
             ready: updater.ready().cloned(),
             manual: updater.manual_update(),
             status: updater.status(),
@@ -44,36 +46,49 @@ impl AboutPane {
     }
 }
 
-/// The pane's body sections: the header row, the What's new row and the updates section.
+/// The pane's body sections: the header row, whose Release notes opens the What's new tab (#317),
+/// and the updates section.
 pub(super) fn render_about(
     weak: WeakEntity<AppView>,
     palette: &Palette,
     mono_font_family: &SharedString,
     pane: &AboutPane,
 ) -> Vec<AnyElement> {
+    let notes = weak.clone();
     vec![
-        telaio_app::about::header_with_logo(
+        telaio_app::about::header_with_notes(
             &display_identity(),
             &pane.info.platform,
             palette,
             mono_font_family,
             crate::views::logo::app_logo(telaio_app::about::LOGO_SIZE).into_any_element(),
+            move |window, cx| {
+                window.close_dialog(cx);
+                let _ = notes.update(cx, |view, cx| view.open_whats_new_tab(window, cx));
+            },
         ),
-        render_whats_new(weak.clone()),
         render_updates(weak, palette, mono_font_family, pane),
     ]
 }
 
-/// The row that opens the What's new tab (#189), closing the Settings modal so it shows.
-fn render_whats_new(weak: WeakEntity<AppView>) -> AnyElement {
-    let button = SecondaryButton::new("about-whats-new", t!("whats_new.palette_action"))
-        .icon(Icon::new(gpui_kit::assets::IconName::Sparkles))
-        .on_click(move |_, window, cx| {
-            window.close_dialog(cx);
-            let _ = weak.update(cx, |view, cx| view.open_whats_new_tab(window, cx));
-        });
-    LabeledRow::new(t!("whats_new.tab"), button)
-        .description(t!("settings.about.whats_new_description"))
+/// The What's new after an update switch, in Updates with or without the updater (#317).
+fn render_show_whats_new(
+    weak: WeakEntity<AppView>,
+    palette: &Palette,
+    pane: &AboutPane,
+) -> AnyElement {
+    let switch = switch_halo(
+        "settings-show-whats-new-halo",
+        Switch::new("settings-show-whats-new")
+            .checked(pane.show_whats_new)
+            .on_click(move |checked, window, cx| {
+                let checked = *checked;
+                let _ = weak.update(cx, |view, cx| view.set_show_whats_new(checked, window, cx));
+            }),
+        palette,
+    );
+    LabeledRow::new(t!("settings.about.show_whats_new"), switch)
+        .description(t!("settings.about.show_whats_new_description"))
         .into_any_element()
 }
 
@@ -98,7 +113,9 @@ fn render_updates(
     let body = if pane.enabled {
         render_managed_updates(weak, palette, mono_font_family, pane)
     } else {
-        render_distro_updates(palette, mono_font_family, &pane.info)
+        let mut rows = render_distro_updates(palette, mono_font_family, &pane.info);
+        rows.push(render_show_whats_new(weak, palette, pane));
+        rows
     };
     v_flex()
         .gap(px(12.0))
@@ -144,6 +161,7 @@ fn render_managed_updates(
             .description(t!("update.setting.check_description"))
             .into_any_element(),
     );
+    rows.push(render_show_whats_new(weak.clone(), palette, pane));
 
     let busy = pane.status == CheckStatus::Checking || pane.ready.is_some();
     let check = SecondaryButton::new("about-check-now", t!("shell.palette.check_for_updates"))

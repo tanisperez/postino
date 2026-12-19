@@ -15,6 +15,7 @@ pub use palette::{Palette, PaletteExt, PostinoColors};
 
 use gpui_kit::App;
 
+use crate::state::editor_settings::LineHeightChoice;
 use crate::state::settings::Settings;
 
 /// Loads the Postino Light/Dark theme family built from `settings`'s font choices and makes it
@@ -23,6 +24,7 @@ use crate::state::settings::Settings;
 /// family actually visible.
 pub fn install(cx: &mut App, settings: &Settings) {
     telaio_ui::install(cx, &theme_family(settings));
+    cx.set_global(editor_display(settings));
 }
 
 /// Rebuilds the "Postino Light"/"Postino Dark" themes from `settings` and assigns them as the
@@ -31,6 +33,42 @@ pub fn install(cx: &mut App, settings: &Settings) {
 /// window with the new config.
 pub fn apply_settings(cx: &mut App, settings: &Settings) {
     telaio_ui::apply(cx, &theme_family(settings));
+    cx.set_global(editor_display(settings));
+}
+
+/// What every editor shows (#317), from Settings, Editor. Each editor adjusts it with
+/// `EditorView::adjust_display` (no minimap anywhere, no Go to line in a response), so a change in
+/// Settings reaches the open ones.
+fn editor_display(settings: &Settings) -> telaio_editor::EditorDisplay {
+    use crate::state::editor_settings::CursorShapeChoice;
+    telaio_editor::EditorDisplay {
+        line_numbers: settings.line_numbers,
+        current_line: settings.highlight_current_line,
+        minimap: false,
+        word_wrap: settings.word_wrap,
+        indent_guides: settings.indent_guides,
+        occurrences: settings.highlight_occurrences.then(|| {
+            let (light, dark) = settings.occurrences_color.rgb(settings.color_theme);
+            telaio_editor::OccurrenceColor { light, dark }
+        }),
+        cursor_shape: match settings.cursor_shape {
+            CursorShapeChoice::Bar => telaio_editor::CursorShape::Bar,
+            CursorShapeChoice::Block => telaio_editor::CursorShape::Block,
+            CursorShapeChoice::Underline => telaio_editor::CursorShape::Underline,
+        },
+        cursor_blink: settings.cursor_blink,
+        line_height: line_height(settings.line_height),
+        ..telaio_editor::EditorDisplay::default()
+    }
+}
+
+/// telaio's line height for a choice of the settings.
+pub fn line_height(choice: LineHeightChoice) -> telaio_editor::LineHeight {
+    match choice {
+        LineHeightChoice::Compact => telaio_editor::LineHeight::Compact,
+        LineHeightChoice::Normal => telaio_editor::LineHeight::Normal,
+        LineHeightChoice::Relaxed => telaio_editor::LineHeight::Relaxed,
+    }
 }
 
 /// The theme family: the chosen color theme and the settings' fonts.

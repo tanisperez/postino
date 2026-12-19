@@ -99,11 +99,11 @@ impl ResponseEditorEntities {
                 state.wrap_override = Some(wrap);
                 let mut view = EditorView::new(state, cx);
                 view.set_read_only(true, cx);
-                view.set_display(
-                    EditorDisplay {
+                view.adjust_display(
+                    |display| EditorDisplay {
                         minimap: false,
                         goto_line: false,
-                        ..EditorDisplay::default()
+                        ..display
                     },
                     cx,
                 );

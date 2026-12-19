@@ -2,8 +2,8 @@
 _version: 2
 "settings.title":
   en: "Settings"
-  es: "Ajustes"
-  gl: "Axustes"
+  es: "Configuración"
+  gl: "Configuración"
   it: "Impostazioni"
 "settings.saved_to":
   en: "Saved to"
@@ -21,15 +21,15 @@ _version: 2
   gl: "Avanzado"
   it: "Avanzate"
 "settings.footer.applied":
-  en: "Changes apply immediately."
-  es: "Los cambios se aplican al instante."
-  gl: "Os cambios aplícanse ao instante."
-  it: "Le modifiche vengono applicate subito."
+  en: "Changes apply at once."
+  es: "Los cambios se aplican al momento."
+  gl: "Os cambios aplícanse ao momento."
+  it: "Le modifiche si applicano subito."
 "settings.footer.reset":
-  en: "Reset to defaults"
-  es: "Restablecer valores predeterminados"
-  gl: "Restablecer os valores predeterminados"
-  it: "Ripristina i valori predefiniti"
+  en: "Reset values"
+  es: "Restablecer valores"
+  gl: "Restablecer valores"
+  it: "Ripristina i valori"
 "settings.language.title":
   en: "Language"
   es: "Idioma"
@@ -66,10 +66,10 @@ _version: 2
   gl: "Modo"
   it: "Modalità"
 "settings.theme.description":
-  en: "System follows your OS light/dark setting and switches live."
-  es: "Sistema sigue el modo claro/oscuro del sistema operativo y cambia al instante."
-  gl: "Sistema segue o modo claro/escuro do sistema operativo e cambia ao instante."
-  it: "Sistema segue l'impostazione chiaro/scuro del sistema operativo e cambia subito."
+  en: "System follows the light or dark mode of the desktop."
+  es: "Sistema sigue el modo claro u oscuro del escritorio."
+  gl: "Sistema segue o modo claro ou escuro do escritorio."
+  it: "Sistema segue la modalità chiara o scura del desktop."
 "settings.interface.title":
   en: "Interface"
   es: "Interfaz"
@@ -88,18 +88,13 @@ _version: 2
 "settings.font_size":
   en: "Font size"
   es: "Tamaño de fuente"
-  gl: "Tamaño da letra"
-  it: "Dimensione carattere"
+  gl: "Tamaño da fonte"
+  it: "Dimensione del carattere"
 "settings.font_bundled":
   en: "%{name} (bundled)"
   es: "%{name} (incluida)"
   gl: "%{name} (incluída)"
   it: "%{name} (incluso)"
-"settings.editor.title":
-  en: "Editor"
-  es: "Editor"
-  gl: "Editor"
-  it: "Editor"
 "settings.editor.mono_font":
   en: "Monospace font"
   es: "Fuente monoespaciada"
@@ -310,17 +305,12 @@ _version: 2
   es: "Solo local. Postino nunca se conecta a internet por su cuenta."
   gl: "Só local. Postino nunca se conecta a internet por si mesmo."
   it: "Solo locale. Postino non si connette mai a internet da solo."
-"settings.about.whats_new_description":
-  en: "The notes of this version, in a tab."
-  es: "Las notas de esta versión, en una pestaña."
-  gl: "As notas desta versión, nunha lapela."
-  it: "Le note di questa versione, in una scheda."
-"settings.interface.whats_new":
+"settings.about.show_whats_new":
   en: "What's new after an update"
   es: "Novedades tras actualizar"
   gl: "Novidades tras actualizar"
   it: "Novità dopo un aggiornamento"
-"settings.interface.whats_new_description":
+"settings.about.show_whats_new_description":
   en: "Opens a tab with the notes of the new version, once."
   es: "Abre una pestaña con las notas de la nueva versión, una vez."
   gl: "Abre unha lapela coas notas da nova versión, unha vez."
@@ -400,3 +390,153 @@ _version: 2
   es: "ejecuta git"
   gl: "executa git"
   it: "esegue git"
+"settings.category.editor":
+  en: "Editor"
+  es: "Editor"
+  gl: "Editor"
+  it: "Editor"
+"settings.font.title":
+  en: "Font"
+  es: "Fuente"
+  gl: "Fonte"
+  it: "Carattere"
+"settings.font.line_height":
+  en: "Line height"
+  es: "Interlineado"
+  gl: "Entreliñado"
+  it: "Interlinea"
+"settings.font.line_height_description":
+  en: "The height of each line, in proportion to the font size."
+  es: "El alto de cada línea, en proporción al tamaño de la fuente."
+  gl: "O alto de cada liña, en proporción ao tamaño da fonte."
+  it: "L'altezza di ogni riga, in proporzione alla dimensione del carattere."
+"settings.font.line_height_compact":
+  en: "Compact"
+  es: "Compacto"
+  gl: "Compacto"
+  it: "Compatta"
+"settings.font.line_height_normal":
+  en: "Normal"
+  es: "Normal"
+  gl: "Normal"
+  it: "Normale"
+"settings.font.line_height_relaxed":
+  en: "Relaxed"
+  es: "Amplio"
+  gl: "Amplo"
+  it: "Ampia"
+"settings.display.title":
+  en: "Display"
+  es: "Pantalla"
+  gl: "Pantalla"
+  it: "Visualizzazione"
+"settings.display.line_numbers":
+  en: "Line numbers"
+  es: "Números de línea"
+  gl: "Números de liña"
+  it: "Numeri di riga"
+"settings.display.current_line":
+  en: "Highlight current line"
+  es: "Resaltar la línea actual"
+  gl: "Resaltar a liña actual"
+  it: "Evidenzia la riga corrente"
+"settings.display.indent_guides":
+  en: "Indent guides"
+  es: "Guías de sangría"
+  gl: "Guías de sangría"
+  it: "Guide di rientro"
+"settings.display.word_wrap":
+  en: "Word wrap"
+  es: "Ajuste de línea"
+  gl: "Axuste de liña"
+  it: "A capo automatico"
+"settings.display.word_wrap_description":
+  en: "In request bodies and scripts. A response has its own wrap button, and Alt+Z changes the focused editor."
+  es: "En el cuerpo de las peticiones y en los scripts. Una respuesta tiene su propio botón de ajuste, y Alt+Z lo cambia en el editor con el foco."
+  gl: "No corpo das peticións e nos scripts. Unha resposta ten o seu propio botón de axuste, e Alt+Z cámbiao no editor co foco."
+  it: "Nel corpo delle richieste e negli script. Una risposta ha il suo pulsante per andare a capo, e Alt+Z lo cambia nell'editor attivo."
+"settings.cursor.title":
+  en: "Cursor"
+  es: "Cursor"
+  gl: "Cursor"
+  it: "Cursore"
+"settings.cursor.shape":
+  en: "Cursor shape"
+  es: "Forma del cursor"
+  gl: "Forma do cursor"
+  it: "Forma del cursore"
+"settings.cursor.bar":
+  en: "Bar"
+  es: "Barra"
+  gl: "Barra"
+  it: "Barra"
+"settings.cursor.block":
+  en: "Block"
+  es: "Bloque"
+  gl: "Bloque"
+  it: "Blocco"
+"settings.cursor.underline":
+  en: "Underline"
+  es: "Subrayado"
+  gl: "Subliñado"
+  it: "Sottolineato"
+"settings.cursor.blink":
+  en: "Blinking cursor"
+  es: "Cursor parpadeante"
+  gl: "Cursor intermitente"
+  it: "Cursore lampeggiante"
+"settings.cursor.blink_description":
+  en: "Only in the focused window. It stays on while typing, and stops after 10 seconds without a key."
+  es: "Solo con la ventana enfocada. No parpadea mientras se escribe, y se para tras 10 segundos sin teclear."
+  gl: "Só coa xanela enfocada. Non pestanexa mentres se escribe, e detense tras 10 segundos sen teclear."
+  it: "Solo con la finestra attiva. Non lampeggia mentre si scrive e si ferma dopo 10 secondi senza digitare."
+"settings.occurrences.title":
+  en: "Occurrences"
+  es: "Ocurrencias"
+  gl: "Ocorrencias"
+  it: "Occorrenze"
+"settings.occurrences.highlight":
+  en: "Highlight occurrences"
+  es: "Resaltar las ocurrencias"
+  gl: "Resaltar as ocorrencias"
+  it: "Evidenzia le occorrenze"
+"settings.occurrences.highlight_description":
+  en: "When you select a word, marks its other appearances in the same editor."
+  es: "Al seleccionar una palabra, marca sus otras apariciones en el mismo editor."
+  gl: "Ao seleccionar unha palabra, marca as súas outras aparicións no mesmo editor."
+  it: "Selezionando una parola, ne evidenzia le altre occorrenze nello stesso editor."
+"settings.occurrences.color":
+  en: "Color"
+  es: "Color"
+  gl: "Cor"
+  it: "Colore"
+"settings.occurrences.color_description":
+  en: "Follows the light and dark themes."
+  es: "Se adapta al tema claro y al oscuro."
+  gl: "Adáptase ao tema claro e ao escuro."
+  it: "Si adatta al tema chiaro e a quello scuro."
+"settings.occurrences.theme":
+  en: "Theme color"
+  es: "Color del tema"
+  gl: "Cor do tema"
+  it: "Colore del tema"
+"settings.occurrences.amber":
+  en: "Amber"
+  es: "Ámbar"
+  gl: "Ámbar"
+  it: "Ambra"
+"settings.occurrences.teal":
+  en: "Teal"
+  es: "Verde azulado"
+  gl: "Verde azulado"
+  it: "Verde acqua"
+"settings.occurrences.pink":
+  en: "Pink"
+  es: "Rosa"
+  gl: "Rosa"
+  it: "Rosa"
+"settings.json.title":
+  en: "JSON"
+  es: "JSON"
+  gl: "JSON"
+  it: "JSON"

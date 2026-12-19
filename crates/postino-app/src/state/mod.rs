@@ -11,6 +11,7 @@ pub mod console;
 pub mod debug_open;
 pub mod define_variable;
 pub mod edit_history;
+pub mod editor_settings;
 pub mod env_color;
 pub mod env_edit;
 pub mod env_panel;

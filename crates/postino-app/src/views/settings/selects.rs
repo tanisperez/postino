@@ -1,5 +1,5 @@
-//! The Settings selects: language, the two font families, the JSON indentation, invalid TLS
-//! certificates, the largest response and the log level. Every one is telaio's
+//! The Settings selects: language, the two font families, the color of the occurrences, the JSON
+//! indentation, invalid TLS certificates, the largest response and the log level. Every one is telaio's
 //! [`SearchableSelect`], with a search box for the long font lists.
 //!
 //! A select needs a state entity, so they are created when the dialog opens
@@ -14,6 +14,7 @@ use telaio_ui::components::{
 };
 
 use crate::state;
+use crate::state::editor_settings::OccurrencesColor;
 use crate::state::locale::LanguageChoice;
 use crate::state::settings::{InvalidTlsCertificates, LogLevel, Settings};
 
@@ -22,12 +23,13 @@ use super::AppView;
 /// The entity behind one Settings select.
 pub(super) type SettingsSelect = SelectHandle;
 
-/// The eight selects, cheap to clone into the dialog's render.
+/// The selects, cheap to clone into the dialog's render.
 #[derive(Clone)]
 pub(super) struct SelectHandles {
     pub(super) language: SettingsSelect,
     pub(super) ui_font: SettingsSelect,
     pub(super) mono_font: SettingsSelect,
+    pub(super) occurrences_color: SettingsSelect,
     pub(super) json_indent: SettingsSelect,
     pub(super) tls: SettingsSelect,
     pub(super) max_response: SettingsSelect,
@@ -62,6 +64,19 @@ fn language_options() -> Vec<SelectOption> {
         .map(|(index, choice)| {
             SelectOption::new(index_id(index), super::language_choice_label(*choice))
         })
+        .collect()
+}
+
+/// The theme's color and the presets, plus a color written by hand in the file, with the stored
+/// name as the id.
+fn occurrences_color_options(current: OccurrencesColor) -> Vec<SelectOption> {
+    let mut colors = OccurrencesColor::PRESETS.to_vec();
+    if !colors.contains(&current) {
+        colors.push(current);
+    }
+    colors
+        .into_iter()
+        .map(|color| SelectOption::new(color.name(), color.label()))
         .collect()
 }
 
@@ -111,11 +126,7 @@ fn max_response_options(current: u32) -> Vec<SelectOption> {
 /// The installed families with the bundled one first (labelled as such), plus the current one when
 /// it is no longer installed, so the box never shows empty.
 fn font_options(bundled: &str, installed: &[String], current: &str) -> Vec<SelectOption> {
-    let mut names = state::settings::font_options(bundled, installed);
-    if !names.iter().any(|name| name == current) {
-        names.push(current.to_string());
-    }
-    names
+    telaio_ui::fonts::font_options(bundled, installed, current)
         .into_iter()
         .map(|name| {
             let label = if name == bundled {
@@ -183,6 +194,19 @@ impl SettingsSelects {
             window,
             cx,
         );
+        let occurrences_color = create_select(
+            occurrences_color_options(settings.occurrences_color),
+            &settings.occurrences_color.name(),
+            false,
+            |view, id, window, cx| {
+                if let Some(color) = OccurrencesColor::parse(id) {
+                    view.set_occurrences_color(color, window, cx);
+                }
+            },
+            &mut subscriptions,
+            window,
+            cx,
+        );
         let json_indent = create_select(
             json_indent_options(),
             &settings.json_indent.to_string(),
@@ -240,6 +264,7 @@ impl SettingsSelects {
                 language,
                 ui_font,
                 mono_font,
+                occurrences_color,
                 json_indent,
                 tls,
                 max_response,
@@ -291,6 +316,19 @@ impl SettingsSelects {
             &handles.max_response,
             max_response_options(settings.max_response_mb),
             false,
+            window,
+            cx,
+        );
+        set_options(
+            &handles.occurrences_color,
+            occurrences_color_options(settings.occurrences_color),
+            false,
+            window,
+            cx,
+        );
+        pick(
+            &handles.occurrences_color,
+            &settings.occurrences_color.name(),
             window,
             cx,
         );
