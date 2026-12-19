@@ -402,9 +402,11 @@ impl AppView {
             if window.is_window_active() {
                 view.refresh_environments();
                 view.refresh_git_branch();
-                // Reads the status again, and fetches when it is due.
-                view.git
-                    .update(cx, |git, cx| git.window_activated(window, cx));
+                // Reads the status again, and fetches when it is due. Never while Git is off.
+                if view.feature_on(crate::state::features::Feature::Git) {
+                    view.git
+                        .update(cx, |git, cx| git.window_activated(window, cx));
+                }
                 cx.notify();
             }
         })
@@ -1711,7 +1713,7 @@ impl AppView {
         section: state::navigation::NavSection,
         cx: &mut Context<Self>,
     ) {
-        if self.state.workspace.is_some() {
+        if self.state.workspace.is_some() && self.rail_section_on(section) {
             self.click_rail(section, cx);
         }
     }

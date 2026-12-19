@@ -97,6 +97,9 @@ impl AppView {
 
     /// Opens `load_test` as a new tab, makes it active, and loads its target's run history.
     fn open_load_test_tab(&mut self, load_test: LoadTestTab, cx: &mut Context<Self>) {
+        if !self.feature_on(crate::state::features::Feature::LoadTests) {
+            return;
+        }
         let (id, _index) = self.state.tabs.open_load_test(load_test);
         self.refresh_load_test_history(&id, cx);
         cx.notify();

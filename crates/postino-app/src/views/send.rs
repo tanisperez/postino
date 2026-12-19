@@ -13,6 +13,7 @@ use postino_oauth::Force;
 use postino_runner::{FailedStage, RunResult, Runner};
 
 use crate::state::console::ConsoleTimeline;
+use crate::state::features::Feature;
 use crate::state::run_log;
 use crate::state::script_completion::JsonShape;
 
@@ -43,6 +44,26 @@ impl AppView {
         self.state.environment.clone()
     }
 
+    /// `request` as the features that are on send it: without its `::: pre` and `::: post`
+    /// scripts while Scripts is off (#316).
+    pub(crate) fn request_with_features(
+        &self,
+        mut request: postino_core::Request,
+    ) -> postino_core::Request {
+        if !self.feature_on(Feature::Scripts) {
+            request.pre_script.clear();
+            request.post_script.clear();
+        }
+        request
+    }
+
+    /// Whether Send refuses `request`: its auth is an OAuth 2.0 profile and OAuth is off, so it
+    /// would leave without the token the server expects (#316).
+    pub(crate) fn oauth_blocked(&self, request: &postino_core::Request) -> bool {
+        !self.feature_on(Feature::OAuth)
+            && matches!(request.auth, postino_core::Auth::OAuth2 { .. })
+    }
+
     /// Whether `tab_id` currently has a request in flight.
     pub(crate) fn is_sending(&self, tab_id: &str) -> bool {
         self.sending
@@ -71,6 +92,12 @@ impl AppView {
         let Some(request) = tab.request().cloned() else {
             return;
         };
+        // Off, OAuth sends nothing that expects a token, and scripts do not run (#316).
+        if self.oauth_blocked(&request) {
+            log::info!("request not sent: OAuth is turned off");
+            return;
+        }
+        let request = self.request_with_features(request);
         let sending_tab = tab.id.clone();
         let tab_id = tab.id.clone();
         let environment = self.active_environment();

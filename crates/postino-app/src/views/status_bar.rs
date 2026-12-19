@@ -26,6 +26,10 @@ impl AppView {
     /// Reads the open workspace's git branch again into [`AppView::git_branch`]. Call when the
     /// workspace opens and when the window gets the focus back, never from render.
     pub(crate) fn refresh_git_branch(&mut self) {
+        if !self.feature_on(crate::state::features::Feature::Git) {
+            self.git_branch = None;
+            return;
+        }
         self.git_branch = self
             .state
             .workspace

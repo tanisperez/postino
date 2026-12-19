@@ -330,3 +330,73 @@ _version: 2
   es: "Git"
   gl: "Git"
   it: "Git"
+"settings.category.features":
+  en: "Features"
+  es: "Características"
+  gl: "Características"
+  it: "Funzionalità"
+"settings.features.intro":
+  en: "Parts of Postino that can be turned off. A feature that is off loads nothing, uses no memory and leaves no buttons or actions. The workspace's files do not change."
+  es: "Partes de Postino que se pueden apagar. Una característica apagada no carga nada, no ocupa memoria y no deja botones ni acciones. Los archivos del espacio de trabajo no cambian."
+  gl: "Partes de Postino que se poden apagar. Unha característica apagada non carga nada, non ocupa memoria e non deixa botóns nin accións. Os ficheiros do espazo de traballo non cambian."
+  it: "Parti di Postino che si possono disattivare. Una funzionalità disattivata non carica nulla, non occupa memoria e non lascia pulsanti né azioni. I file dello spazio di lavoro non cambiano."
+"settings.features.load_tests.title":
+  en: "Load tests"
+  es: "Pruebas de carga"
+  gl: "Probas de carga"
+  it: "Test di carico"
+"settings.features.load_tests.description":
+  en: "The load test tab, New load test in the palette and in the sidebar's menu, the run history and the PDF export."
+  es: "La pestaña de prueba de carga, «Nueva prueba de carga» en la paleta y en el menú de la barra lateral, el historial de ejecuciones y la exportación a PDF."
+  gl: "A lapela de proba de carga, «Nova proba de carga» na paleta e no menú da barra lateral, o historial de execucións e a exportación a PDF."
+  it: "La scheda del test di carico, «Nuovo test di carico» nella palette e nel menu della barra laterale, la cronologia delle esecuzioni e l'esportazione in PDF."
+"settings.features.load_tests.cost":
+  en: "load engine"
+  es: "motor de carga"
+  gl: "motor de carga"
+  it: "motore di carico"
+"settings.features.oauth.title":
+  en: "OAuth 2.0"
+  es: "OAuth 2.0"
+  gl: "OAuth 2.0"
+  it: "OAuth 2.0"
+"settings.features.oauth.description":
+  en: "The OAuth type of the Auth tab, the workspace's profiles and the token card. Off, Postino neither asks for nor renews tokens."
+  es: "El tipo OAuth de la pestaña Auth, los perfiles del espacio de trabajo y la tarjeta del token. Apagado, Postino no pide ni renueva tokens."
+  gl: "O tipo OAuth da lapela Auth, os perfís do espazo de traballo e a tarxeta do token. Apagado, Postino non pide nin renova tokens."
+  it: "Il tipo OAuth della scheda Auth, i profili dello spazio di lavoro e la scheda del token. Disattivato, Postino non richiede né rinnova token."
+"settings.features.oauth.cost":
+  en: "opens the browser"
+  es: "abre el navegador"
+  gl: "abre o navegador"
+  it: "apre il browser"
+"settings.features.scripts.title":
+  en: "Scripts"
+  es: "Scripts"
+  gl: "Scripts"
+  it: "Script"
+"settings.features.scripts.description":
+  en: "The pre-request and post-response scripts of the requests and their tests. Off, no JavaScript runs."
+  es: "Los scripts previo y posterior de las peticiones y sus tests. Apagado, no se ejecuta JavaScript."
+  gl: "Os scripts previo e posterior das peticións e os seus tests. Apagado, non se executa JavaScript."
+  it: "Gli script pre e post delle richieste e i loro test. Disattivato, non viene eseguito JavaScript."
+"settings.features.scripts.cost":
+  en: "runs JavaScript"
+  es: "ejecuta JavaScript"
+  gl: "executa JavaScript"
+  it: "esegue JavaScript"
+"settings.features.git.title":
+  en: "Git"
+  es: "Git"
+  gl: "Git"
+  it: "Git"
+"settings.features.git.description":
+  en: "The Git panel, the history, the comparer, the branch in the status bar and the Git page of Settings. Off, Postino does not run git."
+  es: "El panel Git, el historial, el comparador, la rama en la barra de estado y la página Git de Ajustes. Apagado, Postino no ejecuta git."
+  gl: "O panel Git, o historial, o comparador, a rama na barra de estado e a páxina Git de Axustes. Apagado, Postino non executa git."
+  it: "Il pannello Git, la cronologia, il confronto, il ramo nella barra di stato e la pagina Git delle Impostazioni. Disattivato, Postino non esegue git."
+"settings.features.git.cost":
+  en: "runs git"
+  es: "ejecuta git"
+  gl: "executa git"
+  it: "esegue git"

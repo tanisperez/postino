@@ -139,6 +139,9 @@ impl AppView {
 
     /// The open workspace's folder, for the model.
     fn git_folder(&self) -> Option<&Path> {
+        if !self.feature_on(crate::state::features::Feature::Git) {
+            return None;
+        }
         self.state
             .workspace
             .as_ref()
@@ -188,6 +191,9 @@ impl AppView {
     /// Detects git again (at startup and when its setting changes), then discovers the open
     /// workspace's repository.
     pub(crate) fn detect_git(&mut self, cx: &mut Context<Self>) {
+        if !self.feature_on(crate::state::features::Feature::Git) {
+            return;
+        }
         let config = git_config(&self.state.settings);
         let folder = self.git_folder().map(Path::to_path_buf);
         self.git.update(cx, |git, cx| {
@@ -199,6 +205,9 @@ impl AppView {
 
     /// The open workspace changed: shows its repository.
     pub(crate) fn discover_git_repo(&mut self, cx: &mut Context<Self>) {
+        if !self.feature_on(crate::state::features::Feature::Git) {
+            return;
+        }
         let config = git_config(&self.state.settings);
         let folder = self.git_folder().map(Path::to_path_buf);
         self.git.update(cx, |git, cx| {
@@ -209,6 +218,9 @@ impl AppView {
 
     /// Reads `git status` again, after Postino wrote files of the workspace.
     pub(crate) fn refresh_git_status(&mut self, cx: &mut Context<Self>) {
+        if !self.feature_on(crate::state::features::Feature::Git) {
+            return;
+        }
         self.git.update(cx, |git, cx| git.refresh_status(cx));
     }
 

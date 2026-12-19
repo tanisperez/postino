@@ -220,3 +220,18 @@ _version: 2
   es: "cambiar de lenguaje"
   gl: "cambiar de linguaxe"
   it: "cambia linguaggio"
+"request.scripts_off":
+  en: "Scripts are turned off. Send does not run this script and its tests do not count."
+  es: "Los scripts están apagados. Enviar no ejecuta este script y sus tests no cuentan."
+  gl: "Os scripts están apagados. Enviar non executa este script e os seus tests non contan."
+  it: "Gli script sono disattivati. Invia non esegue questo script e i suoi test non contano."
+"request.auth.oauth_off":
+  en: "OAuth is turned off. Send does not send this request until it is on, so it never leaves without its token."
+  es: "OAuth está apagado. Enviar no manda esta petición hasta encenderlo, para que no salga sin su token."
+  gl: "OAuth está apagado. Enviar non manda esta petición ata acendelo, para que non saia sen o seu token."
+  it: "OAuth è disattivato. Invia non manda questa richiesta finché non viene attivato, così non parte senza il suo token."
+"request.turn_on":
+  en: "Turn on"
+  es: "Encender"
+  gl: "Acender"
+  it: "Attiva"

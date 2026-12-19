@@ -14,6 +14,7 @@ pub mod edit_history;
 pub mod env_color;
 pub mod env_edit;
 pub mod env_panel;
+pub mod features;
 pub mod format;
 pub mod git_diff;
 pub mod git_log;

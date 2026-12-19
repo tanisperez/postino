@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use postino_runner::InvalidCertificates;
 use rust_i18n::t;
 use serde::Serialize;
+
+use super::features::Features;
 use telaio_ui::ColorTheme;
 
 use super::config::config_dir;
@@ -89,6 +91,8 @@ pub enum SettingsCategory {
     Requests,
     /// The git executable, syncing, pulling and the safety checks.
     Git,
+    /// The features that can be turned off (#316).
+    Features,
     /// Diagnostics: the log level and the log file.
     Advanced,
     /// The version, the release links and the updater.
@@ -97,10 +101,11 @@ pub enum SettingsCategory {
 
 impl SettingsCategory {
     /// Every category, in the order the nav lists them.
-    pub const ALL: [SettingsCategory; 5] = [
+    pub const ALL: [SettingsCategory; 6] = [
         SettingsCategory::Appearance,
         SettingsCategory::Requests,
         SettingsCategory::Git,
+        SettingsCategory::Features,
         SettingsCategory::Advanced,
         SettingsCategory::About,
     ];
@@ -111,6 +116,7 @@ impl SettingsCategory {
             SettingsCategory::Appearance => t!("settings.category.appearance"),
             SettingsCategory::Requests => t!("common.requests"),
             SettingsCategory::Git => t!("settings.category.git"),
+            SettingsCategory::Features => t!("settings.category.features"),
             SettingsCategory::Advanced => t!("settings.category.advanced"),
             SettingsCategory::About => t!("settings.category.about"),
         }
@@ -312,6 +318,8 @@ pub struct Settings {
     /// Whether the Auth tab shows an OAuth profile's settings unfolded (#225), remembered from
     /// its "Profile settings" button.
     pub oauth_profile_settings_open: bool,
+    /// The features that can be turned off (#316): last, as `[features.*]` tables.
+    pub features: Features,
 }
 
 impl Default for Settings {
@@ -340,6 +348,7 @@ impl Default for Settings {
             git_confirm_push: true,
             git_diff_mode: GitDiffMode::default(),
             oauth_profile_settings_open: false,
+            features: Features::default(),
         }
     }
 }
@@ -551,6 +560,7 @@ fn parse_settings(content: &str) -> Settings {
         git_confirm_push,
         oauth_profile_settings_open,
         git_diff_mode,
+        features: Features::parse(table),
     }
 }
 
@@ -681,6 +691,12 @@ mod tests {
             git_diff_mode: GitDiffMode::Unified,
             git_confirm_push: false,
             oauth_profile_settings_open: true,
+            features: {
+                let mut features = crate::state::features::Features::default();
+                features.set(crate::state::features::Feature::Git, false);
+                features.set(crate::state::features::Feature::Scripts, false);
+                features
+            },
         };
 
         write_settings(dir.path(), &settings);

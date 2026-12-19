@@ -102,7 +102,7 @@ impl AppView {
         if self.load_runs.contains_key(&tab_id) {
             return;
         }
-        let targets = match self.build_load_targets(&tab_id) {
+        let mut targets = match self.build_load_targets(&tab_id) {
             Ok(targets) => targets,
             Err(failure) => {
                 log::warn!("load test not started: {failure:?}");
@@ -123,6 +123,10 @@ impl AppView {
             return;
         };
 
+        // Off, the scripts do not run in a load test either (#316).
+        for target in &mut targets {
+            target.request = self.request_with_features(target.request.clone());
+        }
         let target_rows: Vec<(postino_core::Method, String)> = targets
             .iter()
             .map(|target| (target.request.method.clone(), target.id.clone()))

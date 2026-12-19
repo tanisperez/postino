@@ -178,9 +178,15 @@ impl AppView {
 
     /// What the runner of a send from `tab_id` needs for OAuth.
     pub(crate) fn oauth_config(&self, tab_id: &str) -> OAuthConfig {
+        // Off, no profile: an `oauthToken()` call fails instead of asking for a token (#316).
+        let profiles = if self.feature_on(crate::state::features::Feature::OAuth) {
+            self.oauth_profiles_for(tab_id)
+        } else {
+            Vec::new()
+        };
         OAuthConfig {
             workspace: self.oauth.workspace_id.clone(),
-            profiles: Arc::new(self.oauth_profiles_for(tab_id)),
+            profiles: Arc::new(profiles),
             store: self.oauth.store.clone(),
             sign_in: self.oauth.sign_in.clone(),
         }

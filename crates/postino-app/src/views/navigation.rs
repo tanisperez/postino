@@ -3,6 +3,7 @@
 //! section's panel. The state (which section, collapsed or not) is `state::navigation`; the
 //! panels are `views/sidebar.rs`, `views/env_panel.rs` and `views/load_panel.rs`.
 
+use crate::state::features::Feature;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
@@ -94,6 +95,7 @@ impl AppView {
                 NavSection::ALL
                     .into_iter()
                     .enumerate()
+                    .filter(|(_, section)| self.rail_section_on(*section))
                     .map(|(index, section)| {
                         let active = self.nav.is_active(section);
                         let tooltip = SharedString::from(section_label(section));
@@ -158,6 +160,16 @@ impl AppView {
             self.new_env_input = None;
         }
         cx.notify();
+    }
+
+    /// Whether `section` is in the rail: Source Control and Load tests only while their feature
+    /// is on (#316).
+    pub(crate) fn rail_section_on(&self, section: NavSection) -> bool {
+        match section {
+            NavSection::SourceControl => self.feature_on(Feature::Git),
+            NavSection::LoadTests => self.feature_on(Feature::LoadTests),
+            NavSection::Collections | NavSection::Environments => true,
+        }
     }
 
     /// Renders the sidebar's content for the active section.

@@ -61,6 +61,12 @@ requests are plain local files that the user may version with git or store anywh
   workspace + profile + environment (+ overridden scope), kept in memory only (#228): never in
   the workspace, on disk or in a credential store. Authorization code uses PKCE and the system
   browser with a loopback listener (RFC 8252); implicit is not offered. See `docs/oauth.md`.
+- Features that can be turned off (decided on 2026-12-19, #316, as ted #170): load tests, OAuth
+  2.0, scripts and Git, on telaio-app's `features` (`state/features.rs`, the hooks in
+  `views/features.rs`, the `[features.*]` tables of `settings.toml`), all on by default, with a
+  Features page in Settings. Off, a feature builds nothing and the workspace's files never change.
+  A request with OAuth 2.0 auth is not sent while OAuth is off (never without its token); with
+  Scripts off a request is sent without running its scripts. Both say so in their tab, with Turn on.
 - License: Apache-2.0 (`LICENSE`, `license` in `[workspace.package]`). Permissive, compatible with
   GPUI, includes a patent grant and does not grant trademark rights. Contributor terms (CLA or
   DCO) are still undecided, ask before accepting external contributions.

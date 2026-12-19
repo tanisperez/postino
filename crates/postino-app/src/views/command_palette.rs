@@ -12,6 +12,7 @@
 //! `IndexPath.section` is always 0 for Requests, 1 for Environments, 2 for Actions, which is what
 //! lets `on_confirm` map straight back into `PaletteItemKind` without any extra bookkeeping.
 
+use crate::state::features::Feature;
 use gpui_kit::component::command::{CommandGroup, CommandItem};
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
@@ -156,7 +157,15 @@ fn build_all_items(view: &Entity<AppView>, cx: &mut App) -> Vec<PaletteItem> {
     let environments: Vec<String> = read.env_rows.iter().map(|row| row.name.clone()).collect();
     let mut items = requests;
     items.extend(palette::environment_items(&environments));
-    items.extend(palette::action_items(read.updater_enabled(cx)));
+    let load_tests = read.feature_on(Feature::LoadTests);
+    items.extend(
+        palette::action_items(read.updater_enabled(cx))
+            .into_iter()
+            .filter(|item| {
+                load_tests
+                    || item.kind != palette::PaletteItemKind::Action(palette::ActionId::NewLoadTest)
+            }),
+    );
     items.extend(palette::openapi_update_items(&read.openapi_collections));
     let git_state = &read.git.read(cx).state;
     let git = match (
@@ -173,6 +182,12 @@ fn build_all_items(view: &Entity<AppView>, cx: &mut App) -> Vec<PaletteItem> {
         (_, telaio_git_ui::state::RepoState::NotARepo, _) => palette::GitPalette::NotARepo,
         (_, telaio_git_ui::state::RepoState::Repo { .. }, _) => palette::GitPalette::Repo,
         _ => palette::GitPalette::Unavailable,
+    };
+    // Off, Git lists no action (#316).
+    let git = if read.feature_on(Feature::Git) {
+        git
+    } else {
+        palette::GitPalette::Unavailable
     };
     items.extend(palette::git_action_items(git));
     items

@@ -703,8 +703,12 @@ fn build_context_menu(
     entry: &TreeEntry,
     mut menu: PopupMenu,
     _window: &mut Window,
-    _cx: &mut Context<PopupMenu>,
+    cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
+    let load_tests = weak.upgrade().is_some_and(|view| {
+        view.read(cx)
+            .feature_on(crate::state::features::Feature::LoadTests)
+    });
     let item = entry.item();
     let id = item.id.to_string();
     let is_request = id.ends_with(REQUEST_EXTENSION);
@@ -741,19 +745,21 @@ fn build_context_menu(
 
     let load_test_weak = weak.clone();
     let load_test_id = id.clone();
-    menu = menu.item(PopupMenuItem::new(t!("shell.sidebar.load_test")).on_click(
-        move |_, _window, cx| {
-            let load_test_id = load_test_id.clone();
-            let _ = load_test_weak.update(cx, |view, cx| {
-                if is_request {
-                    view.open_load_test_for_request(load_test_id, cx);
-                } else {
-                    view.open_load_test_for_collection(load_test_id, cx);
-                }
-            });
-        },
-    ));
-    menu = menu.separator();
+    if load_tests {
+        menu = menu.item(PopupMenuItem::new(t!("shell.sidebar.load_test")).on_click(
+            move |_, _window, cx| {
+                let load_test_id = load_test_id.clone();
+                let _ = load_test_weak.update(cx, |view, cx| {
+                    if is_request {
+                        view.open_load_test_for_request(load_test_id, cx);
+                    } else {
+                        view.open_load_test_for_collection(load_test_id, cx);
+                    }
+                });
+            },
+        ));
+        menu = menu.separator();
+    }
 
     if is_request {
         let duplicate_weak = weak.clone();

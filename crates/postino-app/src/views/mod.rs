@@ -12,6 +12,7 @@ pub mod env_color_picker;
 pub mod env_editor;
 pub mod env_panel;
 pub mod env_picker;
+pub mod features;
 pub mod git;
 mod import_destination;
 mod import_menu;

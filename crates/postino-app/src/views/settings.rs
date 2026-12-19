@@ -25,6 +25,7 @@ use telaio_ui::components::{
 };
 
 use crate::state;
+use crate::state::features::Feature;
 use crate::state::locale::{self, LanguageChoice};
 use crate::state::number::format_decimal;
 use crate::state::settings::{
@@ -245,6 +246,7 @@ impl AppView {
     /// defaults").
     fn reset_settings_to_defaults(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let git_executable = self.state.settings.git_executable.take();
+        let features = self.state.settings.features.clone();
         self.state.settings = Settings::default();
         logging::set_level(self.state.settings.log_level.to_filter());
         self.apply_language(window, cx);
@@ -258,6 +260,7 @@ impl AppView {
         if git_executable.is_some() {
             self.detect_git(cx);
         }
+        self.apply_feature_changes(&features, window, cx);
     }
 }
 
@@ -292,17 +295,25 @@ fn render_settings_body(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
     let path_label = state::settings::settings_path()
         .map(|path| state::format::shorten_path(&path, dirs::home_dir().as_deref()))
         .unwrap_or_else(|| t!("common.unknown").into_owned());
-    let categories = SettingsCategory::ALL.map(|category| {
+    // Off, Git has no page (#316).
+    let shown: Vec<SettingsCategory> = SettingsCategory::ALL
+        .into_iter()
+        .filter(|category| {
+            *category != SettingsCategory::Git || settings.features.enabled(Feature::Git)
+        })
+        .collect();
+    let categories = shown.iter().map(|category| {
         let icon = match category {
             SettingsCategory::Appearance => gpui_kit::assets::IconName::Palette,
             SettingsCategory::Requests => gpui_kit::assets::IconName::Globe,
             SettingsCategory::Git => gpui_kit::assets::IconName::GitBranch,
+            SettingsCategory::Features => gpui_kit::assets::IconName::Blocks,
             SettingsCategory::Advanced => gpui_kit::assets::IconName::Wrench,
             SettingsCategory::About => gpui_kit::assets::IconName::Info,
         };
         NavCategory::new(icon, category.label())
     });
-    let selected = SettingsCategory::ALL
+    let selected = shown
         .iter()
         .position(|candidate| *candidate == category)
         .unwrap_or(0);
@@ -313,7 +324,7 @@ fn render_settings_body(weak: WeakEntity<AppView>, cx: &mut App) -> AnyElement {
         .categories(categories)
         .selected(selected)
         .on_select(move |index, _, cx| {
-            if let Some(&category) = SettingsCategory::ALL.get(index) {
+            if let Some(&category) = shown.get(index) {
                 let _ = select_weak.update(cx, |view, cx| view.set_settings_category(category, cx));
             }
         })
@@ -379,6 +390,9 @@ fn render_sections(
         SettingsCategory::Git => git
             .map(|page| telaio_git_ui::GitSettings::sections(page, cx))
             .unwrap_or_default(),
+        SettingsCategory::Features => {
+            crate::views::features::features_sections(weak, palette, settings)
+        }
         SettingsCategory::Advanced => vec![render_logging_section(
             palette,
             &selects.log_level,

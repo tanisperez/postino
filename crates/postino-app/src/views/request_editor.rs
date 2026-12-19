@@ -28,6 +28,7 @@ use postino_core::{ApiKeyLocation, Auth, Body, KeyValue, Method, Request, variab
 
 use crate::actions::{RedoRequestEdit, UndoRequestEdit};
 use crate::state::auth_edit::{self, AuthField, AuthKind, Overridden};
+use crate::state::features::Feature;
 use crate::state::request_edit::{self, BodyKind, SortColumn, SortOrder};
 use crate::state::script_completion::ScriptKind;
 use crate::state::script_heuristics;
@@ -1091,6 +1092,7 @@ impl AppView {
         });
 
         let sending = self.is_sending(tab_id);
+        let oauth_blocked = self.oauth_blocked(request);
         let send_weak = weak.clone();
         let cancel_weak = weak;
 
@@ -1120,6 +1122,7 @@ impl AppView {
                     .height(SEND_BUTTON_HEIGHT)
                     .min_width(SEND_BUTTON_MIN_WIDTH)
                     .key_hint(SEND_KEY_HINT)
+                    .disabled(oauth_blocked)
                     .on_click(move |_, _, cx| {
                         let _ = send_weak.update(cx, |view, cx| view.send_active_tab(cx));
                     }),
@@ -1202,10 +1205,31 @@ impl AppView {
             ),
             RequestTab::Auth => self.render_auth_tab(tab_id, request, cx),
             RequestTab::Body => self.render_body_tab(tab_id, request, cx),
-            RequestTab::Pre => render_boxed_editor(&self.request_editor.pre_editor, cx),
-            RequestTab::Post => render_boxed_editor(&self.request_editor.post_editor, cx),
+            RequestTab::Pre => self
+                .with_scripts_notice(render_boxed_editor(&self.request_editor.pre_editor, cx), cx),
+            RequestTab::Post => self.with_scripts_notice(
+                render_boxed_editor(&self.request_editor.post_editor, cx),
+                cx,
+            ),
             RequestTab::Docs => render_boxed_editor(&self.request_editor.docs, cx),
         }
+    }
+
+    /// `editor` under the notice that the scripts are off, while Scripts is off (#316).
+    fn with_scripts_notice(&self, editor: AnyElement, cx: &Context<Self>) -> AnyElement {
+        if self.feature_on(Feature::Scripts) {
+            return editor;
+        }
+        v_flex()
+            .size_full()
+            .gap_2()
+            .child(feature_off_notice(
+                Feature::Scripts,
+                t!("request.scripts_off"),
+                cx,
+            ))
+            .child(div().flex_1().min_h_0().child(editor))
+            .into_any_element()
     }
 
     /// Renders the Auth tab, centered: the auth type selector, then a labeled field per value of
@@ -1216,8 +1240,13 @@ impl AppView {
         let palette = cx.palette();
         let current_kind = AuthKind::of(&request.auth);
 
+        let oauth_on = self.feature_on(Feature::OAuth);
         let mut type_selector = SegmentedControl::new("auth-type");
         for kind in AuthKind::ALL {
+            // Off, OAuth is not offered, but a request that already uses it still shows it.
+            if kind == AuthKind::OAuth2 && !oauth_on && current_kind != AuthKind::OAuth2 {
+                continue;
+            }
             let select_weak = weak.clone();
             let tab_id_owned = tab_id.to_string();
             type_selector = type_selector.item(
@@ -1247,6 +1276,13 @@ impl AppView {
         };
 
         let mut content = v_flex().gap_2();
+        if current_kind == AuthKind::OAuth2 && !oauth_on {
+            content = content.child(feature_off_notice(
+                Feature::OAuth,
+                t!("request.auth.oauth_off"),
+                cx,
+            ));
+        }
         if current_kind == AuthKind::None {
             content = content.child(
                 div()
@@ -1815,6 +1851,20 @@ fn body_type_display_label(kind: BodyKind) -> String {
 
 /// Renders one of telaio's editors boxed like the code editors around it, or nothing before the
 /// first [`RequestEditorEntities::sync`].
+/// The warning that `feature` is off, with Turn on, in a tab whose request uses it (#316).
+fn feature_off_notice(
+    feature: Feature,
+    text: impl Into<SharedString>,
+    cx: &Context<AppView>,
+) -> AnyElement {
+    let weak = cx.weak_entity();
+    InlineMessage::new(InlineMessageKind::Warning, text)
+        .action(t!("request.turn_on"), move |window, cx| {
+            let _ = weak.update(cx, |view, cx| view.set_feature(feature, true, window, cx));
+        })
+        .into_any_element()
+}
+
 fn render_boxed_editor(
     editor: &Option<Entity<telaio_editor::EditorView>>,
     cx: &Context<AppView>,
