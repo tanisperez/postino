@@ -5,6 +5,7 @@
 //! tinted background pill, so this is a plain styled `div`, colored only from
 //! [`crate::theme::Palette`] through [`PaletteExt`].
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;

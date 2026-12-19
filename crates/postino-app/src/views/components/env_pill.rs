@@ -8,6 +8,7 @@
 use std::rc::Rc;
 use telaio_ui::components::OpenOnClickExt as _;
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::*;

@@ -29,7 +29,7 @@ requests are plain local files that the user may version with git or store anywh
   (`postino-script`). Two levels share the same Rust built-ins: template functions inline in
   `{{ }}` markers (`util.*`-equivalent, no script needed), and full `::: pre`/`::: post` scripts
   for anything more involved. See `docs/scripting.md`.
-- Widgets: [`gpui-kit`](https://crates.io/crates/gpui-kit) 0.13.0 (gpui-pre 0.3.16). Since 0.9
+- Widgets: [`gpui-kit`](https://crates.io/crates/gpui-kit) 1.0.0 (on the official gpui 0.3.0). Since 0.9
   `KeyBinding::new` panics on the `secondary-` alias: bind `cmd-` on macOS and `ctrl-` elsewhere.
 - Design system: [`telaio`](https://github.com/tanisperez/telaio) (#139), shared with Vano and
   Nastro. Its `telaio-ui` crate has the palette tokens, the gpui-kit theme builder, metrics, the

@@ -8,6 +8,7 @@
 //! [`gpui::UnderlineStyle`] can, exactly the fallback described in
 //! `docs/gpui-notes.md`.
 
+use gpui_kit::IntoElement;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
