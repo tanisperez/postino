@@ -1,11 +1,13 @@
-//! The Settings selects: language, the two font families, the color of the occurrences, the JSON
-//! indentation, invalid TLS certificates, the largest response and the log level. Every one is telaio's
-//! [`SearchableSelect`], with a search box for the long font lists.
+//! The Settings selects: language, the two font families, the JSON indentation, invalid TLS
+//! certificates, the largest response and the log level. Every one is telaio's
+//! [`SearchableSelect`], with a search box for the long font lists. Also the field of an
+//! occurrences color of the user's, next to the preset swatches.
 //!
-//! A select needs a state entity, so they are created when the dialog opens
+//! A select or a field needs a state entity, so they are created when the dialog opens
 //! ([`AppView::open_settings`]) and kept in [`AppView`]. Each option has a stable string id (the
 //! family name, the megabytes, the position in the enum's `ALL`) apart from its translated label.
 
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
@@ -29,7 +31,8 @@ pub(super) struct SelectHandles {
     pub(super) language: SettingsSelect,
     pub(super) ui_font: SettingsSelect,
     pub(super) mono_font: SettingsSelect,
-    pub(super) occurrences_color: SettingsSelect,
+    /// The field of an occurrences color of the user's, `#rrggbb`.
+    pub(super) occurrences_input: Entity<InputState>,
     pub(super) json_indent: SettingsSelect,
     pub(super) tls: SettingsSelect,
     pub(super) max_response: SettingsSelect,
@@ -64,19 +67,6 @@ fn language_options() -> Vec<SelectOption> {
         .map(|(index, choice)| {
             SelectOption::new(index_id(index), super::language_choice_label(*choice))
         })
-        .collect()
-}
-
-/// The theme's color and the presets, plus a color written by hand in the file, with the stored
-/// name as the id.
-fn occurrences_color_options(current: OccurrencesColor) -> Vec<SelectOption> {
-    let mut colors = OccurrencesColor::PRESETS.to_vec();
-    if !colors.contains(&current) {
-        colors.push(current);
-    }
-    colors
-        .into_iter()
-        .map(|color| SelectOption::new(color.name(), color.label()))
         .collect()
 }
 
@@ -194,19 +184,24 @@ impl SettingsSelects {
             window,
             cx,
         );
-        let occurrences_color = create_select(
-            occurrences_color_options(settings.occurrences_color),
-            &settings.occurrences_color.name(),
-            false,
-            |view, id, window, cx| {
-                if let Some(color) = OccurrencesColor::parse(id) {
+        // Applied on Enter or when the field is left, when it holds a valid #rrggbb.
+        let occurrences_input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("#rrggbb")
+                .default_value(custom_occurrences_text(settings.occurrences_color))
+        });
+        subscriptions.push(cx.subscribe_in(
+            &occurrences_input,
+            window,
+            |view, input, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur)
+                    && let Some(color) = OccurrencesColor::parse(&input.read(cx).value())
+                    && color != view.state.settings.occurrences_color
+                {
                     view.set_occurrences_color(color, window, cx);
                 }
             },
-            &mut subscriptions,
-            window,
-            cx,
-        );
+        ));
         let json_indent = create_select(
             json_indent_options(),
             &settings.json_indent.to_string(),
@@ -264,7 +259,7 @@ impl SettingsSelects {
                 language,
                 ui_font,
                 mono_font,
-                occurrences_color,
+                occurrences_input,
                 json_indent,
                 tls,
                 max_response,
@@ -319,19 +314,13 @@ impl SettingsSelects {
             window,
             cx,
         );
-        set_options(
-            &handles.occurrences_color,
-            occurrences_color_options(settings.occurrences_color),
-            false,
-            window,
-            cx,
-        );
-        pick(
-            &handles.occurrences_color,
-            &settings.occurrences_color.name(),
-            window,
-            cx,
-        );
+        // A preset empties the field; a color of the user's shows in it, as stored.
+        let custom = custom_occurrences_text(settings.occurrences_color);
+        if handles.occurrences_input.read(cx).value() != custom {
+            handles
+                .occurrences_input
+                .update(cx, |input, cx| input.set_value(custom, window, cx));
+        }
         pick(
             &handles.language,
             &index_id(language_index(settings.language)),
@@ -364,6 +353,15 @@ impl SettingsSelects {
             window,
             cx,
         );
+    }
+}
+
+/// The text of the occurrences color field: the color as stored when it is the user's, empty for
+/// a preset.
+fn custom_occurrences_text(color: OccurrencesColor) -> String {
+    match color {
+        OccurrencesColor::Custom(_) => color.name(),
+        _ => String::new(),
     }
 }
 

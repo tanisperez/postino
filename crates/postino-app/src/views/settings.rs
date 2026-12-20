@@ -11,7 +11,10 @@
 
 use std::ops::RangeInclusive;
 
+use gpui_kit::assets::IconName;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::switch::Switch;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -21,7 +24,7 @@ use telaio_app::logging;
 use telaio_ui::ColorTheme;
 use telaio_ui::components::{
     LabeledRow, NumberStepper, SectionHeading, SegmentedControl, SegmentedItem,
-    SettingsCategory as NavCategory, SettingsLayout, ThemePicker, settings_dialog,
+    SettingsCategory as NavCategory, SettingsLayout, ThemePicker, settings_dialog, text_field,
 };
 
 use crate::state;
@@ -37,6 +40,10 @@ use crate::theme::{self, Palette, PaletteExt};
 
 use super::components::{GhostButton, ThemeCard, switch_halo};
 use super::root::AppView;
+
+/// Side of an occurrences color swatch, and width of the field of a color of the user's.
+const OCCURRENCE_SWATCH_SIZE: f32 = 22.0;
+const OCCURRENCE_FIELD_WIDTH: f32 = 96.0;
 
 mod about;
 mod selects;
@@ -409,7 +416,7 @@ fn render_sections(
             render_font_section(weak.clone(), settings, selects, mono_font_family),
             render_display_section(weak.clone(), palette, settings),
             render_cursor_section(weak.clone(), palette, settings),
-            render_occurrences_section(weak, palette, settings, selects),
+            render_occurrences_section(weak, palette, settings, selects, cx),
             render_json_section(palette, settings, selects, mono_font_family),
         ],
         SettingsCategory::Requests => vec![
@@ -698,6 +705,7 @@ fn render_occurrences_section(
     palette: &Palette,
     settings: &Settings,
     selects: &SelectHandles,
+    cx: &App,
 ) -> AnyElement {
     v_flex()
         .gap(px(14.0))
@@ -707,7 +715,7 @@ fn render_occurrences_section(
                 t!("settings.occurrences.highlight"),
                 setting_switch(
                     "settings-occurrences",
-                    weak,
+                    weak.clone(),
                     palette,
                     settings.highlight_occurrences,
                     |settings, on| settings.highlight_occurrences = on,
@@ -718,15 +726,78 @@ fn render_occurrences_section(
         .child(
             LabeledRow::new(
                 t!("settings.occurrences.color"),
-                render_select(
-                    "settings-occurrences-color",
-                    &selects.occurrences_color,
-                    None,
-                ),
+                occurrences_colors(weak, palette, settings, &selects.occurrences_input, cx),
             )
             .description(t!("settings.occurrences.color_description")),
         )
         .into_any_element()
+}
+
+/// The swatches of the occurrences color presets and the field of a color of the user's, as in
+/// ted, dimmed while the occurrences are off.
+fn occurrences_colors(
+    weak: WeakEntity<AppView>,
+    palette: &Palette,
+    settings: &Settings,
+    input: &Entity<InputState>,
+    cx: &App,
+) -> impl IntoElement {
+    let dark = cx.theme().is_dark();
+    let current = settings.occurrences_color;
+    let ring = palette.accent_text;
+    let surface = palette.overlay;
+    let swatches = OccurrencesColor::PRESETS.map(|color| {
+        let (light, dark_rgb) = color.rgb(settings.color_theme);
+        let fill: Hsla = rgb(if dark { dark_rgb } else { light }).into();
+        let selected = color == current;
+        let weak = weak.clone();
+        div()
+            .id(SharedString::from(format!(
+                "settings-occurrences-{}",
+                color.name()
+            )))
+            .size(px(OCCURRENCE_SWATCH_SIZE))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(fill)
+            .cursor_pointer()
+            .when(selected, |swatch| {
+                // A ring around it, with the dialog's color between them.
+                swatch
+                    .border_2()
+                    .border_color(surface)
+                    .shadow(vec![BoxShadow {
+                        color: ring,
+                        offset: point(px(0.0), px(0.0)),
+                        blur_radius: px(0.0),
+                        spread_radius: px(2.0),
+                        inset: false,
+                    }])
+                    .child(
+                        Icon::new(IconName::Check)
+                            .with_size(px(13.0))
+                            .text_color(gpui_kit::white()),
+                    )
+            })
+            .tooltip(move |window, cx| {
+                Tooltip::new(SharedString::from(color.label())).build(window, cx)
+            })
+            .on_click(move |_, window, cx| {
+                let _ = weak.update(cx, |view, cx| view.set_occurrences_color(color, window, cx));
+            })
+    });
+    h_flex()
+        .gap(px(14.0))
+        .items_center()
+        .when(!settings.highlight_occurrences, |row| row.opacity(0.45))
+        .child(h_flex().gap(px(10.0)).children(swatches))
+        .child(
+            div()
+                .w(px(OCCURRENCE_FIELD_WIDTH))
+                .child(text_field(input, cx)),
+        )
 }
 
 /// The "JSON" section of Editor: the indentation and the live preview, in the editor's font,

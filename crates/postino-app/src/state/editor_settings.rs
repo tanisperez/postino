@@ -138,7 +138,7 @@ impl OccurrencesColor {
         }
     }
 
-    /// The label shown in Settings; a color of the user's shows as `#rrggbb`.
+    /// The name of a swatch in its Settings tooltip; a color of the user's shows as `#rrggbb`.
     pub fn label(self) -> String {
         match self {
             OccurrencesColor::Theme => t!("settings.occurrences.theme").into_owned(),
