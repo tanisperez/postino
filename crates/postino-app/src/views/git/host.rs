@@ -15,7 +15,9 @@ use postino_workspace::Node;
 use rust_i18n::t;
 use telaio_editor::EditorView;
 use telaio_git::{Executable, PullMode, Repo};
-use telaio_git_ui::{CustomDiffMode, GitSettings, GitSettingsEvent, HistoryLayout};
+use telaio_git_ui::{
+    CustomDiffMode, GitSettings, GitSettingsEvent, HistoryLayout, WrittenSecretCheck,
+};
 
 use crate::state::git_diff::{environment_name, request_id, request_location};
 use crate::state::settings::{GitCommitAction, GitDiffMode, GitPull, Settings, SettingsCategory};
@@ -60,9 +62,25 @@ pub(crate) fn git_config(settings: &Settings) -> GitConfig {
         },
         secret_suffixes: SECRET_SUFFIXES,
         block_secrets: settings.git_block_secrets,
+        written_secret: Some(WrittenSecretCheck(holds_written_secret)),
         gitignore: GITIGNORE,
         ..GitConfig::default()
     }
+}
+
+/// Whether the file at `path` is a request with a secret written in it (#324), for the Git
+/// panel's block. Anything else, or a request that cannot be read, holds none.
+fn holds_written_secret(path: &Path) -> bool {
+    if path
+        .extension()
+        .is_none_or(|extension| extension != "postino")
+    {
+        return false;
+    }
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| postino_format::parse(&text).ok())
+        .is_some_and(|request| !postino_core::secrets::literal_secrets(&request).is_empty())
 }
 
 /// The method of every request of the collections, by its id (its path in the workspace), for
@@ -291,6 +309,50 @@ impl AppView {
         cx.notify();
     }
 
+    /// "Move to variables" of the Git panel (#324): opens the first request of `paths`
+    /// (repository relative) on its Auth tab, with "Move to a variable" for its secret, which
+    /// offers to change the other requests with the same value too.
+    fn fix_written_secrets(
+        &mut self,
+        paths: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let prefix = self
+            .git
+            .read(cx)
+            .state
+            .status()
+            .map(|(repo, _)| repo.prefix().to_string())
+            .unwrap_or_default();
+        let Some(id) = paths.iter().find_map(|path| {
+            let id = if prefix.is_empty() {
+                path.as_str()
+            } else {
+                path.strip_prefix(&format!("{prefix}/"))?
+            };
+            request_id(id).map(str::to_string)
+        }) else {
+            return;
+        };
+        let Some(secret) = self
+            .state
+            .workspace
+            .as_ref()
+            .and_then(|workspace| workspace.load_request(&id).ok())
+            .and_then(|request| {
+                postino_core::secrets::literal_secrets(&request)
+                    .into_iter()
+                    .next()
+            })
+        else {
+            return;
+        };
+        self.open_request(id.clone(), cx);
+        self.active_request_tab = crate::state::ui_tabs::RequestTab::Auth;
+        self.open_move_secret_dialog(id, secret.field, secret.value, window, cx);
+    }
+
     /// Writes the comparer's right side to its file on the background executor, then reads the
     /// workspace and the status again.
     pub(crate) fn save_diff_editor(&mut self, editor: Entity<EditorView>, cx: &mut Context<Self>) {
@@ -471,6 +533,16 @@ impl GitHost for PostinoGitHost {
         let _ = self
             .0
             .update(cx, |view, cx| view.open_git_settings(window, cx));
+    }
+
+    fn fix_written_secrets_label(&self) -> Option<SharedString> {
+        Some(t!("request.move_secret.action_many").into_owned().into())
+    }
+
+    fn fix_written_secrets(&self, paths: Vec<String>, window: &mut Window, cx: &mut App) {
+        let _ = self
+            .0
+            .update(cx, |view, cx| view.fix_written_secrets(&paths, window, cx));
     }
 
     fn active_diff_path(&self, cx: &App) -> Option<String> {

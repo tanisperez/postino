@@ -205,6 +205,11 @@ _version: 2
   es: "Mover a una variable"
   gl: "Mover a unha variable"
   it: "Sposta in una variabile"
+"request.move_secret.action_many":
+  en: "Move to variables"
+  es: "Mover a variables"
+  gl: "Mover a variables"
+  it: "Sposta in variabili"
 "request.move_secret.title_token":
   en: "Move the token to a variable"
   es: "Mover el token a una variable"
