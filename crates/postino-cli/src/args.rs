@@ -91,8 +91,8 @@ pub enum ConsoleCommand {
 /// The options every command takes: where the workspace is and the variables.
 #[derive(Debug, Clone, Default, Args)]
 pub struct CommonArgs {
-    /// The workspace folder. By default, the folder holding `.postino/` above the given path or
-    /// the current directory.
+    /// The workspace folder. By default, the folder holding `.postino/` (or else `environments/`)
+    /// above the given path or the current directory.
     #[arg(long, value_name = "DIR")]
     pub workspace: Option<PathBuf>,
     /// The environment to use, a file name under environments/ (its .local.env included).
@@ -129,8 +129,8 @@ pub struct SendArgs {
 /// The workspace options of the commands that send nothing.
 #[derive(Debug, Clone, Default, Args)]
 pub struct WorkspaceArgs {
-    /// The workspace folder. By default, the folder holding `.postino/` above the current
-    /// directory, or the current directory.
+    /// The workspace folder. By default, the folder holding `.postino/` (or else `environments/`)
+    /// above the current directory, or the current directory.
     #[arg(long, value_name = "DIR")]
     pub workspace: Option<PathBuf>,
     /// Never print colors. The NO_COLOR environment variable does the same.

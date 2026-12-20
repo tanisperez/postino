@@ -72,7 +72,7 @@ Postino 0.2.0
 <div class="table"><table>
     <thead><tr><th>Option</th><th>Effect</th></tr></thead>
     <tbody>
-        <tr><td><code>--workspace &lt;DIR&gt;</code></td><td>The workspace folder. Without it, Postino looks for the nearest folder holding a <code>.postino</code> folder, starting at the first path given to <code>run</code>, or at the current directory. When there is none, <code>run</code> and <code>check</code> use that starting folder itself, and one-off requests use no workspace.</td></tr>
+        <tr><td><code>--workspace &lt;DIR&gt;</code></td><td>The workspace folder. Without it, Postino looks for the nearest folder holding a <code>.postino</code> folder, starting at the first path given to <code>run</code>, or at the current directory. When there is none, it looks the same way for a folder holding an <code>environments</code> folder. When there is neither, <code>run</code> and <code>check</code> use that starting folder itself, and one-off requests use no workspace.</td></tr>
         <tr><td><code>-e</code>, <code>--env &lt;NAME&gt;</code></td><td>The <a href="environments.html">environment</a> to use, a file name under <code>environments/</code> without <code>.env</code>. Its <code>.local.env</code> is merged in, as in the app. An unknown name exits with code 4 and lists the ones that exist.</td></tr>
         <tr><td><code>--env-file &lt;FILE&gt;</code></td><td>A <code>.env</code> file whose variables win over the environment's.</td></tr>
         <tr><td><code>--var &lt;KEY=VALUE&gt;</code></td><td>One variable, repeatable. It wins over the environment and the <code>--env-file</code>.</td></tr>

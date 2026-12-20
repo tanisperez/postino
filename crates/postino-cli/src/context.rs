@@ -18,12 +18,20 @@ use crate::oauth::ConsoleSignIn;
 /// The folder that marks a workspace root.
 const MARKER: &str = ".postino";
 
-/// The nearest folder at or above `start` holding a `.postino/` folder.
+/// The folder of a workspace's environments, which marks its root when `.postino/` is missing.
+const ENVIRONMENTS: &str = "environments";
+
+/// The nearest folder at or above `start` holding a `.postino/` folder or, when none does, the
+/// nearest holding an `environments/` folder: a workspace whose `.postino/` was never created
+/// (written by hand, or copied without hidden folders) still finds its environments.
 pub fn find_workspace_root(start: &Path) -> Option<PathBuf> {
-    start
-        .ancestors()
-        .find(|dir| dir.join(MARKER).is_dir())
-        .map(Path::to_path_buf)
+    let nearest_with = |marker: &str| {
+        start
+            .ancestors()
+            .find(|dir| dir.join(marker).is_dir())
+            .map(Path::to_path_buf)
+    };
+    nearest_with(MARKER).or_else(|| nearest_with(ENVIRONMENTS))
 }
 
 /// The current directory, or `.` when it cannot be read.
@@ -80,7 +88,10 @@ pub fn environment(
                     WorkspaceError::EnvironmentNotFound(_) => {
                         let names = workspace.list_environments().unwrap_or_default();
                         let known = if names.is_empty() {
-                            "the workspace has none".to_string()
+                            format!(
+                                "the workspace {} has none, give another with --workspace",
+                                workspace.root().display()
+                            )
                         } else {
                             format!("available: {}", names.join(", "))
                         };
@@ -202,6 +213,18 @@ mod tests {
         let nested = dir.path().join("a/b/c");
         std::fs::create_dir_all(&nested).expect("folders");
         assert_eq!(find_workspace_root(&nested), None);
+        std::fs::create_dir_all(dir.path().join("a/.postino")).expect("marker");
+        assert_eq!(find_workspace_root(&nested), Some(dir.path().join("a")));
+    }
+
+    #[test]
+    fn without_a_marker_the_workspace_is_the_folder_with_environments() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let nested = dir.path().join("a/b/c");
+        std::fs::create_dir_all(&nested).expect("folders");
+        std::fs::create_dir_all(dir.path().join("a/b/environments")).expect("environments");
+        assert_eq!(find_workspace_root(&nested), Some(dir.path().join("a/b")));
+        // A `.postino/` higher up still wins over a nearer `environments/`.
         std::fs::create_dir_all(dir.path().join("a/.postino")).expect("marker");
         assert_eq!(find_workspace_root(&nested), Some(dir.path().join("a")));
     }
