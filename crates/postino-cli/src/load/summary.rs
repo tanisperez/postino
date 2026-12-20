@@ -54,15 +54,23 @@ pub fn micros(us: u32) -> String {
     format_ms(f64::from(us) / 1000.0)
 }
 
-/// One `--no-tui` progress line.
+/// One `--no-tui` progress line. Its rps is the average since the start, as the final summary's,
+/// not the snapshot's last second: with a slow load that one is always a whole number of requests,
+/// and a line saying 2.0 before a summary saying 1.5 read as a rounding error.
 pub fn progress_line(snapshot: &LoadSnapshot, planned: Duration, vus: u32, paused: bool) -> String {
+    let seconds = snapshot.elapsed.as_secs_f64();
+    let rps = if seconds > 0.0 {
+        snapshot.total as f64 / seconds
+    } else {
+        0.0
+    };
     let mut line = format!(
         "[{} / {}] {}/{vus} VUs · {} requests · {:.1} rps · p95 {} · errors {:.1} %",
         clock(snapshot.elapsed),
         clock(planned),
         snapshot.active_vus,
         snapshot.total,
-        snapshot.rps,
+        rps,
         micros(snapshot.p95),
         snapshot.error_rate * 100.0
     );
@@ -227,6 +235,28 @@ mod tests {
         assert_eq!(span(Duration::from_secs(7200)), "2h");
         assert_eq!(span(Duration::from_millis(200)), "200ms");
         assert_eq!(span(Duration::ZERO), "0s");
+    }
+
+    #[test]
+    fn the_progress_line_shows_the_average_rps_since_the_start() {
+        // 3 requests in 2 s, the last second with 2 of them: 1.5 rps, not 2.0.
+        let snapshot = LoadSnapshot {
+            elapsed: Duration::from_secs(2),
+            active_vus: 1,
+            total: 3,
+            rps: 2.0,
+            p50: 0,
+            p95: 0,
+            p99: 0,
+            error_rate: 0.0,
+            series: Vec::new(),
+            histogram: [0; 26],
+            error_examples: Vec::new(),
+            status_counts: Vec::new(),
+            per_target: Vec::new(),
+        };
+        let line = progress_line(&snapshot, Duration::from_secs(10), 1, false);
+        assert!(line.contains("1.5 rps"), "{line}");
     }
 
     #[test]
