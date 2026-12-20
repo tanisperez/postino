@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use postino_load::{Delta, DeltaUnit, LoadSnapshot, StatusKey};
+use postino_load::{Delta, DeltaUnit, ErrorRule, LoadSnapshot, StatusKey};
 
 use super::fail_if::{FailIf, Values, format_ms};
 use crate::style::Style;
@@ -94,6 +94,8 @@ pub struct Summary<'a> {
     pub values: Values,
     /// Each target's method and name.
     pub targets: &'a [(String, String)],
+    /// What counted as an error.
+    pub error_rule: ErrorRule,
     /// The compared run's number and its deltas.
     pub compare: Option<(u32, Vec<Delta>)>,
     /// The `--fail-if` conditions and whether each one held.
@@ -115,8 +117,10 @@ pub fn summary(summary: &Summary<'_>, style: Style) -> String {
         style.green(&errors)
     };
     out.push_str(&format!(
-        "\n Requests  {}   RPS {:.1}   Errors {errors}\n",
-        snapshot.total, values.rps
+        "\n Requests  {}   RPS {:.1}   Errors {errors} {}\n",
+        snapshot.total,
+        values.rps,
+        style.dim(&format!("(by {})", summary.error_rule.name()))
     ));
     out.push_str(&format!(
         " Latency   p50 {}   p95 {}   p99 {}   avg {}   max {}\n",
@@ -153,13 +157,34 @@ pub fn summary(summary: &Summary<'_>, style: Style) -> String {
             .map(|name| name.chars().count())
             .max()
             .unwrap_or(0);
+        // The Tests column only when some request ran tests: the share of its responses whose
+        // tests all passed, a dash for a request without tests.
+        let with_tests = snapshot.per_target.iter().any(|stats| stats.tests_run > 0);
         out.push_str(&format!(
-            "\n {:<width$}  {:>8}  {:>8}  {:>8}  {:>8}  {:>7}\n",
-            "Request", "Count", "p50", "p95", "p99", "Errors"
+            "\n {:<width$}  {:>8}  {:>8}  {:>8}  {:>8}  {:>7}{}\n",
+            "Request",
+            "Count",
+            "p50",
+            "p95",
+            "p99",
+            "Errors",
+            if with_tests {
+                format!("  {:>7}", "Tests")
+            } else {
+                String::new()
+            }
         ));
         for (name, stats) in names.iter().zip(&snapshot.per_target) {
+            let tests = if with_tests {
+                let rate = stats
+                    .tests_pass_rate()
+                    .map_or_else(|| "-".to_string(), |rate| format!("{:.1} %", rate * 100.0));
+                format!("  {rate:>7}")
+            } else {
+                String::new()
+            };
             out.push_str(&format!(
-                " {name:<width$}  {:>8}  {:>8}  {:>8}  {:>8}  {:>7}\n",
+                " {name:<width$}  {:>8}  {:>8}  {:>8}  {:>8}  {:>7}{tests}\n",
                 stats.count,
                 micros(stats.p50),
                 micros(stats.p95),
@@ -280,6 +305,8 @@ mod tests {
                 p95: 112_000,
                 p99: 240_000,
                 error_rate: 0.025,
+                tests_run: 0,
+                tests_passed: 0,
             }],
         };
         let values = Values {
@@ -299,18 +326,67 @@ mod tests {
                 targets: &[("GET".into(), "list-users".into())],
                 compare: None,
                 conditions: vec![(condition, condition.hit(&values))],
+                error_rule: postino_load::ErrorRule::Tests,
             },
             Style::PLAIN,
         );
         assert!(
-            text.contains(" Requests  120   RPS 2.0   Errors 2.5 %"),
+            text.contains(" Requests  120   RPS 2.0   Errors 2.5 % (by tests)"),
             "{text}"
         );
+        // No request ran tests: no Tests column.
+        assert!(!text.contains("Tests"), "{text}");
         assert!(
             text.contains(" Status    200 × 117   timeout × 3"),
             "{text}"
         );
         assert!(text.contains(" GET list-users       120"), "{text}");
         assert!(text.contains(" ✗ errors > 1.0 %   was 2.5 %"), "{text}");
+    }
+
+    #[test]
+    fn the_summary_shows_the_tests_column_when_a_request_ran_tests() {
+        let stats = |tests_run, tests_passed| postino_load::TargetStats {
+            count: 10,
+            p50: 1_000,
+            p95: 1_000,
+            p99: 1_000,
+            error_rate: 0.0,
+            tests_run,
+            tests_passed,
+        };
+        let snapshot = LoadSnapshot {
+            elapsed: Duration::from_secs(5),
+            total: 20,
+            rps: 4.0,
+            active_vus: 0,
+            p50: 1_000,
+            p95: 1_000,
+            p99: 1_000,
+            error_rate: 0.0,
+            series: Vec::new(),
+            histogram: [0; 26],
+            error_examples: Vec::new(),
+            status_counts: vec![(StatusKey::Code(200), 20)],
+            per_target: vec![stats(10, 9), stats(0, 0)],
+        };
+        let text = summary(
+            &Summary {
+                header: String::new(),
+                ending: String::new(),
+                saved: None,
+                snapshot: &snapshot,
+                values: Values::default(),
+                targets: &[("GET".into(), "a".into()), ("GET".into(), "b".into())],
+                compare: None,
+                conditions: Vec::new(),
+                error_rule: postino_load::ErrorRule::Status,
+            },
+            Style::PLAIN,
+        );
+        assert!(text.contains("(by status)"), "{text}");
+        assert!(text.contains("Errors    Tests"), "{text}");
+        assert!(text.contains("0.0 %   90.0 %"), "{text}");
+        assert!(text.contains("0.0 %        -"), "{text}");
     }
 }

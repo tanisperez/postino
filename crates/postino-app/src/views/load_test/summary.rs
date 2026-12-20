@@ -13,7 +13,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 
 use postino_core::Method;
-use postino_load::{LoadSnapshot, StatusKey, Threshold, ThresholdMetric};
+use postino_load::{ErrorRule, LoadSnapshot, StatusKey, Threshold, ThresholdMetric};
 
 use crate::state::load_results::{
     ChartSeriesKey, SummaryData, VuLabelKind, format_latency_ms, ms_axis, planned_vus, rps_axis,
@@ -113,6 +113,8 @@ fn kpi_goal(threshold: &Threshold, value: f64) -> (String, bool) {
 /// One KPI cell's content.
 struct Kpi {
     label: String,
+    /// A small chip after the label, such as the error rule of the Errors KPI.
+    chip: Option<String>,
     value: String,
     unit: &'static str,
     delta: Option<(String, DeltaTone)>,
@@ -150,6 +152,7 @@ fn render_kpis(palette: &Palette, load_test: &LoadTestTab, summary: &SummaryData
     let latency_kpi =
         |label: &str, metric: ThresholdMetric, current: u32, before: Option<u32>| Kpi {
             label: label.to_string(),
+            chip: None,
             value: format_decimal(ms(current), if current < 10_000 { 1 } else { 0 }),
             unit: "ms",
             delta: kpi_delta(before.map(ms), ms(current), false, false),
@@ -159,6 +162,7 @@ fn render_kpis(palette: &Palette, load_test: &LoadTestTab, summary: &SummaryData
     let kpis = [
         Kpi {
             label: t!("load_test.kpi.rps").into_owned(),
+            chip: None,
             value: format_integer(summary.rps.round() as u64),
             unit: "",
             delta: kpi_delta(previous.map(|p| p.rps), summary.rps, true, false),
@@ -185,6 +189,9 @@ fn render_kpis(palette: &Palette, load_test: &LoadTestTab, summary: &SummaryData
         ),
         Kpi {
             label: t!("load_test.kpi.errors").into_owned(),
+            // Only for a run judged by its tests: a run by status reads as errors always did.
+            chip: (load_test.run_error_rule == Some(ErrorRule::Tests))
+                .then(|| t!("load_test.kpi.by_tests").into_owned()),
             value: format_decimal(summary.error_rate * 100.0, 1),
             unit: "%",
             delta: kpi_delta(
@@ -198,6 +205,7 @@ fn render_kpis(palette: &Palette, load_test: &LoadTestTab, summary: &SummaryData
         },
         Kpi {
             label: t!("load_test.kpi.total").into_owned(),
+            chip: None,
             value: format_integer(summary.total),
             unit: "",
             delta: kpi_delta(
@@ -273,10 +281,26 @@ fn render_kpis(palette: &Palette, load_test: &LoadTestTab, summary: &SummaryData
             }
             cell = cell
                 .child(
-                    div()
+                    // The chip wraps under the label in a narrow cell rather than being cut.
+                    h_flex()
+                        .min_w_0()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_x(px(6.0))
+                        .gap_y(px(2.0))
                         .text_size(px(12.0))
                         .text_color(palette.fg_muted)
-                        .child(kpi.label),
+                        .child(div().flex_none().child(kpi.label))
+                        .children(kpi.chip.map(|chip| {
+                            div()
+                                .flex_none()
+                                .px(px(7.0))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(palette.border)
+                                .text_size(px(11.0))
+                                .child(chip)
+                        })),
                 )
                 .child(value_row);
             if any_goal {
@@ -704,20 +728,43 @@ fn status_bar(
     id: SharedString,
     title: String,
     statuses: &[(StatusKey, u64)],
+    not_errors: &[(StatusKey, u64)],
     palette: &Palette,
     mono_font: &SharedString,
 ) -> AnyElement {
     let total: u64 = statuses.iter().map(|(_, count)| count).sum();
-    let mut segments: Vec<(Hsla, u64)> = Vec::new();
+    // Each status split in the responses that count as errors and those whose tests passed,
+    // which are drawn neutral (#323).
+    let mut parts: Vec<(StatusKey, u64, bool)> = Vec::new();
     for (status, count) in statuses {
-        let color = status_segment_color(palette, status);
+        let forgiven = not_errors
+            .iter()
+            .find(|(key, _)| key == status)
+            .map_or(0, |(_, forgiven)| (*forgiven).min(*count));
+        if *count > forgiven {
+            parts.push((*status, count - forgiven, true));
+        }
+        if forgiven > 0 {
+            parts.push((*status, forgiven, false));
+        }
+    }
+    let part_color = |palette: &Palette, status: &StatusKey, counted: bool| {
+        if counted {
+            status_segment_color(palette, status)
+        } else {
+            palette.fg_subtle
+        }
+    };
+    let mut segments: Vec<(Hsla, u64)> = Vec::new();
+    for (status, count, counted) in &parts {
+        let color = part_color(palette, status, *counted);
         match segments.iter_mut().find(|(existing, _)| *existing == color) {
             Some((_, sum)) => *sum += count,
             None => segments.push((color, *count)),
         }
     }
-    let mut by_count = statuses.to_vec();
-    by_count.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    let mut by_count = parts;
+    by_count.sort_by_key(|(_, count, _)| std::cmp::Reverse(*count));
     let tooltip_palette = palette.clone();
     let tooltip_font = mono_font.clone();
     let tooltip_title = t!(
@@ -761,7 +808,16 @@ fn status_bar(
                             .text_color(palette.fg_muted)
                             .child(title.clone()),
                     )
-                    .children(rows.iter().map(|(status, count)| {
+                    .children(rows.iter().map(|(status, count, counted)| {
+                        let label = if *counted {
+                            status_with_phrase(status)
+                        } else {
+                            t!(
+                                "load_test.status_bar.not_counted",
+                                status = status_with_phrase(status)
+                            )
+                            .into_owned()
+                        };
                         h_flex()
                             .items_center()
                             .gap(px(8.0))
@@ -770,9 +826,9 @@ fn status_bar(
                                     .flex_none()
                                     .size(px(8.0))
                                     .rounded(px(2.0))
-                                    .bg(status_segment_color(&palette, status)),
+                                    .bg(part_color(&palette, status, *counted)),
                             )
-                            .child(div().flex_1().truncate().child(status_with_phrase(status)))
+                            .child(div().flex_1().truncate().child(label))
                             .child(
                                 div()
                                     .font_family(mono_font.clone())
@@ -816,13 +872,30 @@ fn render_per_request(
         }
     };
     let has_statuses = !summary.target_statuses.is_empty();
+    // The share of responses whose tests passed, only when some request ran tests (#323).
+    let has_tests = summary.tests_pass_rate().is_some();
+    let tests_cell = |rate: Option<f64>| match rate {
+        Some(rate) => {
+            DataCell::text(format!("{} %", format_decimal(rate * 100.0, 1))).color(if rate >= 1.0 {
+                palette.success
+            } else {
+                palette.danger
+            })
+        }
+        None => DataCell::text("-").color(palette.fg_subtle),
+    };
     let mut table = DataTable::new("load-test-per-request-table")
         .column(DataColumn::new(t!("load_test.table.per_request")))
         .column(DataColumn::numeric(t!("load_test.kpi.total")).width(NUMERIC_COLUMN_WIDTH))
         .column(DataColumn::numeric("p50").width(NUMERIC_COLUMN_WIDTH))
         .column(DataColumn::numeric("p95").width(NUMERIC_COLUMN_WIDTH))
-        .column(DataColumn::numeric("p99").width(NUMERIC_COLUMN_WIDTH))
-        .column(DataColumn::numeric(t!("load_test.kpi.errors")).width(NUMERIC_COLUMN_WIDTH));
+        .column(DataColumn::numeric("p99").width(NUMERIC_COLUMN_WIDTH));
+    if has_tests {
+        table = table
+            .column(DataColumn::numeric(t!("load_test.table.tests")).width(NUMERIC_COLUMN_WIDTH));
+    }
+    table =
+        table.column(DataColumn::numeric(t!("load_test.kpi.errors")).width(NUMERIC_COLUMN_WIDTH));
     // The status bars share the leftover width with the names.
     if has_statuses {
         table = table.column(DataColumn::new(t!("load_test.requests.status")));
@@ -842,13 +915,20 @@ fn render_per_request(
             DataCell::text(ms(stats.p50)),
             DataCell::text(ms(stats.p95)),
             DataCell::text(ms(stats.p99)),
-            errors_cell(stats.error_rate),
         ];
+        if has_tests {
+            cells.push(tests_cell(stats.tests_pass_rate()));
+        }
+        cells.push(errors_cell(stats.error_rate));
         if let Some(statuses) = summary.target_statuses.get(index) {
             cells.push(DataCell::element(status_bar(
                 format!("load-test-status-bar-{index}").into(),
                 name,
                 statuses,
+                summary
+                    .target_not_errors
+                    .get(index)
+                    .map_or(&[][..], Vec::as_slice),
                 palette,
                 mono_font,
             )));
@@ -868,13 +948,17 @@ fn render_per_request(
         DataCell::text(ms(summary.p50)),
         DataCell::text(ms(summary.p95)),
         DataCell::text(ms(summary.p99)),
-        errors_cell(summary.error_rate),
     ];
+    if has_tests {
+        total.push(tests_cell(summary.tests_pass_rate()));
+    }
+    total.push(errors_cell(summary.error_rate));
     if has_statuses {
         total.push(DataCell::element(status_bar(
             "load-test-status-bar-all".into(),
             all_requests,
             &summary.statuses,
+            &summary.not_errors(),
             palette,
             mono_font,
         )));

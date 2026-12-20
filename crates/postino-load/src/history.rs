@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::LoadConfig;
 use crate::csv_text;
 use crate::metrics::LoadSnapshot;
+use crate::rule::{ErrorRule, TestsOutcome};
 use crate::samples::{SampleLog, SampleRecord};
 use crate::status::StatusKey;
 use crate::threshold::Threshold;
@@ -96,6 +97,10 @@ pub struct LoadConfigSummary {
     /// always opened a new connection per request.
     #[serde(default)]
     pub reuse_connections: bool,
+    /// What counted as an error ([`LoadConfig::error_rule`]). A run saved before this field
+    /// existed only looked at the status.
+    #[serde(default = "ErrorRule::legacy")]
+    pub error_rule: ErrorRule,
 }
 
 impl From<&LoadConfig> for LoadConfigSummary {
@@ -109,6 +114,7 @@ impl From<&LoadConfig> for LoadConfigSummary {
             stop_on_error_rate: config.stop_on_error_rate,
             target_count: config.targets.len(),
             reuse_connections: config.reuse_connections,
+            error_rule: config.error_rule,
         }
     }
 }
@@ -207,7 +213,10 @@ fn samples_path(root: &Path, number: u32) -> PathBuf {
 }
 
 /// The header line of a sample log file.
-const SAMPLES_HEADER: &str = "elapsed_ms,vu,target,status,latency_us,size,error,url";
+const SAMPLES_HEADER: &str = "elapsed_ms,vu,target,status,latency_us,size,error,tests,url";
+
+/// The header of a sample log saved before 1.6.0, without the `tests` column.
+const SAMPLES_HEADER_WITHOUT_TESTS: &str = "elapsed_ms,vu,target,status,latency_us,size,error,url";
 
 /// The path of the empty file that holds `number` while its run is going (see [`reserve_number`]).
 fn reservation_path(root: &Path, number: u32) -> PathBuf {
@@ -251,6 +260,11 @@ pub fn reserve_number(root: &Path) -> Result<u32, HistoryError> {
             .create_new(true)
             .open(&path)
         {
+            // A run that reserved this number and already saved has dropped its reservation, so
+            // the reservation alone does not prove the number is free.
+            Ok(_) if run_path(root, number).exists() => {
+                let _ = fs::remove_file(&path);
+            }
             Ok(_) => return Ok(number),
             // Another run took it between the two calls: try the next one.
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -273,9 +287,10 @@ pub fn load(root: &Path, number: u32) -> Result<RunRecord, HistoryError> {
 /// the folder if it does not exist yet and overwriting any previous file for that number.
 ///
 /// The file is a gzip of a CSV with the header
-/// `elapsed_ms,vu,target,status,latency_us,size,error,url`: `status` is the HTTP code, `timeout`
-/// or `failed`, `error` is `0` or `1`, and `url` (the last field, so the rest can be split
-/// blindly) is quoted when it contains a comma, a quote or a line break.
+/// `elapsed_ms,vu,target,status,latency_us,size,error,tests,url`: `status` is the HTTP code,
+/// `timeout` or `failed`, `error` is `0` or `1`, `tests` is empty, `pass` or `fail`, and `url`
+/// (the last field, so the rest can be split blindly) is quoted when it contains a comma, a quote
+/// or a line break. [`load_samples`] also reads the files of older versions, without `tests`.
 pub fn save_samples(root: &Path, number: u32, log: &SampleLog) -> Result<(), HistoryError> {
     let dir = root.join(RUNS_DIR);
     fs::create_dir_all(&dir).map_err(|source| HistoryError::Io { path: dir, source })?;
@@ -308,7 +323,7 @@ fn push_sample_line(out: &mut String, sample: &SampleRecord, url: &str) {
     // Writing to a `String` cannot fail.
     let _ = write!(
         out,
-        "{},{},{},{},{},{},{},",
+        "{},{},{},{},{},{},{},{},",
         sample.elapsed_ms,
         sample.vu,
         sample.target,
@@ -316,6 +331,7 @@ fn push_sample_line(out: &mut String, sample: &SampleRecord, url: &str) {
         sample.latency_us,
         sample.size,
         u8::from(sample.is_error),
+        sample.tests.csv_text(),
     );
     csv_text::push_field(out, url);
     out.push('\n');
@@ -344,6 +360,7 @@ pub fn load_samples(root: &Path, number: u32) -> Result<Option<SampleLog>, Histo
     let mut log = SampleLog::new();
     let mut text = String::new();
     let mut line_number = 0;
+    let mut with_tests = true;
     loop {
         text.clear();
         // A quoted URL can contain a line break: keep reading until the quotes balance.
@@ -364,12 +381,14 @@ pub fn load_samples(root: &Path, number: u32) -> Result<Option<SampleLog>, Histo
         }
         let record = text.trim_end_matches(['\n', '\r']);
         if line_number == 1 {
-            if record != SAMPLES_HEADER {
-                return Err(samples_error(&path, 1, "unexpected header"));
-            }
+            with_tests = match record {
+                SAMPLES_HEADER => true,
+                SAMPLES_HEADER_WITHOUT_TESTS => false,
+                _ => return Err(samples_error(&path, 1, "unexpected header")),
+            };
             continue;
         }
-        let (sample, url) = parse_sample_line(record)
+        let (sample, url) = parse_sample_line(record, with_tests)
             .ok_or_else(|| samples_error(&path, line_number, "malformed sample"))?;
         let url = log.intern(&url);
         log.push(SampleRecord { url, ..sample });
@@ -388,8 +407,8 @@ fn samples_error(path: &Path, line: usize, reason: &str) -> HistoryError {
 
 /// Parses one CSV line (without its line break) into a sample whose `url` is still `0`, and the
 /// URL text.
-fn parse_sample_line(line: &str) -> Option<(SampleRecord, String)> {
-    let mut fields = line.splitn(8, ',');
+fn parse_sample_line(line: &str, with_tests: bool) -> Option<(SampleRecord, String)> {
+    let mut fields = line.splitn(if with_tests { 9 } else { 8 }, ',');
     let elapsed_ms = fields.next()?.parse().ok()?;
     let vu = fields.next()?.parse().ok()?;
     let target = fields.next()?.parse().ok()?;
@@ -405,6 +424,11 @@ fn parse_sample_line(line: &str) -> Option<(SampleRecord, String)> {
         "1" => true,
         _ => return None,
     };
+    let tests = if with_tests {
+        TestsOutcome::parse_csv(fields.next()?)?
+    } else {
+        TestsOutcome::None
+    };
     let url = csv_text::unquote(fields.next()?);
     Some((
         SampleRecord {
@@ -416,6 +440,7 @@ fn parse_sample_line(line: &str) -> Option<(SampleRecord, String)> {
             latency_us,
             size,
             is_error,
+            tests,
         },
         url,
     ))
@@ -517,10 +542,13 @@ mod tests {
                 p95: 2_000,
                 p99: 3_000,
                 error_rate: 0.1,
+                tests_run: 0,
+                tests_passed: 0,
             }],
             error_examples: vec![ErrorExample {
                 status: StatusKey::Code(500),
                 text: "HTTP 500".to_string(),
+                tests: false,
             }],
         }
     }
@@ -534,6 +562,7 @@ mod tests {
             think_time: Duration::from_millis(500),
             stop_on_error_rate: Some(0.05),
             reuse_connections: true,
+            error_rule: crate::ErrorRule::Tests,
         };
         RunRecord {
             number,
@@ -757,6 +786,7 @@ mod tests {
                 latency_us,
                 size,
                 is_error: status.is_error(),
+                tests: TestsOutcome::None,
             });
         }
         log
@@ -785,6 +815,55 @@ mod tests {
     }
 
     #[test]
+    fn a_sample_log_without_the_tests_column_still_loads() {
+        let dir = tempdir().expect("temp dir");
+        fs::create_dir_all(dir.path().join(".postino/runs")).expect("create runs dir");
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder
+            .write_all(
+                format!("{SAMPLES_HEADER_WITHOUT_TESTS}\n0,0,0,404,1,1,1,http://t/a,b\n")
+                    .as_bytes(),
+            )
+            .expect("write");
+        let bytes = encoder.finish().expect("finish");
+        fs::write(dir.path().join(".postino/runs/0001.samples.csv.gz"), bytes).expect("write file");
+        let log = load_samples(dir.path(), 1).expect("load").expect("log");
+        let sample = log.samples()[0];
+        assert!(sample.is_error);
+        assert_eq!(sample.tests, TestsOutcome::None);
+        assert_eq!(log.url(sample.url), "http://t/a,b");
+    }
+
+    #[test]
+    fn the_tests_column_round_trips() {
+        let dir = tempdir().expect("temp dir");
+        let mut log = SampleLog::new();
+        for (index, tests) in [
+            TestsOutcome::None,
+            TestsOutcome::Passed,
+            TestsOutcome::Failed,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let url = log.intern("http://t/");
+            log.push(SampleRecord {
+                elapsed_ms: index as u32,
+                vu: 0,
+                target: 0,
+                url,
+                status: StatusKey::Code(404),
+                latency_us: 1,
+                size: 1,
+                is_error: tests == TestsOutcome::Failed,
+                tests,
+            });
+        }
+        save_samples(dir.path(), 1, &log).expect("save");
+        assert_eq!(load_samples(dir.path(), 1).expect("load"), Some(log));
+    }
+
+    #[test]
     fn the_saved_csv_has_the_documented_header_and_columns() {
         use std::io::Read;
 
@@ -799,19 +878,19 @@ mod tests {
         let mut lines = text.lines();
         assert_eq!(
             lines.next(),
-            Some("elapsed_ms,vu,target,status,latency_us,size,error,url")
+            Some("elapsed_ms,vu,target,status,latency_us,size,error,tests,url")
         );
         assert_eq!(
             lines.next(),
-            Some("0,0,0,200,1500,312,0,http://t/users?page=1")
+            Some("0,0,0,200,1500,312,0,,http://t/users?page=1")
         );
         assert_eq!(
             lines.next(),
-            Some("15,1,1,500,40000,64,1,\"http://t/search?q=a,b&name=\"\"x\"\"\"")
+            Some("15,1,1,500,40000,64,1,,\"http://t/search?q=a,b&name=\"\"x\"\"\"")
         );
         assert_eq!(
             lines.next(),
-            Some("1020,2,0,timeout,5000000,0,1,\"http://t/search?q=a,b&name=\"\"x\"\"\"")
+            Some("1020,2,0,timeout,5000000,0,1,,\"http://t/search?q=a,b&name=\"\"x\"\"\"")
         );
     }
 
@@ -838,7 +917,7 @@ mod tests {
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
         encoder
             .write_all(
-                format!("{SAMPLES_HEADER}\n0,0,0,200,1,1,0,http://t/\nnot,a,sample\n").as_bytes(),
+                format!("{SAMPLES_HEADER}\n0,0,0,200,1,1,0,,http://t/\nnot,a,sample\n").as_bytes(),
             )
             .expect("write");
         let bytes = encoder.finish().expect("finish");

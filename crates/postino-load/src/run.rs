@@ -12,6 +12,7 @@ use postino_runner::{FailedStage, RunResult, Runner, SessionEnv};
 
 use crate::config::LoadConfig;
 use crate::metrics::{Aggregator, LoadSnapshot, Sample};
+use crate::rule::{ErrorRule, TestsOutcome};
 use crate::samples::SampleLog;
 use crate::status::StatusKey;
 
@@ -367,6 +368,7 @@ fn run_virtual_user(
                 elapsed,
                 latency,
                 &result,
+                config.error_rule,
             );
             let url = result
                 .resolved_request
@@ -375,7 +377,7 @@ fn run_virtual_user(
                     resolved.url.as_str()
                 });
             let (errors, total) = lock_metrics(&shared.metrics)
-                .record(sample, url, || error_example(sample.status, &result));
+                .record(sample, url, || error_example(sample, &result));
 
             let exceeded_threshold = config
                 .stop_on_error_rate
@@ -410,13 +412,14 @@ fn response_latency(result: &RunResult, wall_time: Duration) -> Duration {
         .map_or(wall_time, |response| response.time)
 }
 
-/// Turns the outcome of one [`Runner::run`] call into a [`Sample`], applying the error rule: no response at all (a send failure, a timeout, or a
-/// pre-request script failure) or a status of 400 or above.
+/// Turns the outcome of one [`Runner::run`] call into a [`Sample`], applying `rule`
+/// ([`ErrorRule::is_error`]): no response at all (a send failure, a timeout, or a pre-request
+/// script failure) is always an error; otherwise the tests decide when the rule is
+/// [`ErrorRule::Tests`] and the request ran any, and the status (400 or above) does in any other
+/// case.
 ///
-/// A post-response script failure is deliberately not treated as an error here: the response was
-/// already received, so it still speaks for itself. This matches
-/// [`postino_runner::RunResult::failed_stage`]'s own contract: `Post` failures still carry a
-/// `response`.
+/// A post-response script that throws counts as a failed test ([`tests_outcome`]): the tests
+/// could not say anything.
 ///
 /// `(vu, active_vus)` is the 0-based index of the virtual user that sent the request and how many
 /// virtual users were running when it completed.
@@ -426,12 +429,14 @@ fn sample_from(
     elapsed: Duration,
     latency: Duration,
     result: &RunResult,
+    rule: ErrorRule,
 ) -> Sample {
     let status = match (&result.failed_stage, &result.response) {
         (Some(FailedStage::Send(HttpError::Timeout)), _) => StatusKey::Timeout,
         (Some(FailedStage::Pre(_) | FailedStage::Send(_)), _) | (_, None) => StatusKey::Failed,
         (_, Some(response)) => StatusKey::Code(response.status),
     };
+    let tests = tests_outcome(result);
 
     Sample {
         target_index,
@@ -443,7 +448,22 @@ fn sample_from(
             u32::try_from(response.body.len()).unwrap_or(u32::MAX)
         }),
         status,
-        is_error: status.is_error(),
+        is_error: rule.is_error(status, tests),
+        tests,
+    }
+}
+
+/// What the tests of `result` said: [`TestsOutcome::Failed`] when one failed or the post-response
+/// script threw, [`TestsOutcome::Passed`] when every test passed, [`TestsOutcome::None`] when it
+/// ran none.
+fn tests_outcome(result: &RunResult) -> TestsOutcome {
+    let script_threw = matches!(result.failed_stage, Some(FailedStage::Post(_)));
+    if script_threw || result.tests.iter().any(|test| !test.passed) {
+        TestsOutcome::Failed
+    } else if result.tests.is_empty() {
+        TestsOutcome::None
+    } else {
+        TestsOutcome::Passed
     }
 }
 
@@ -452,8 +472,13 @@ const EXAMPLE_BODY_CHARS: usize = 160;
 
 /// The [`crate::ErrorExample`] text for a sample of `status`, from the `result` that produced it:
 /// the HTTP status and the start of the body, or the error that stopped the request.
-fn error_example(status: StatusKey, result: &RunResult) -> String {
-    match status {
+fn error_example(sample: Sample, result: &RunResult) -> String {
+    if sample.tests == TestsOutcome::Failed
+        && let Some(text) = failed_test_example(result)
+    {
+        return text;
+    }
+    match sample.status {
         StatusKey::Code(code) => {
             let body = result
                 .response
@@ -465,6 +490,23 @@ fn error_example(status: StatusKey, result: &RunResult) -> String {
             .failed_stage
             .as_ref()
             .map_or_else(|| "Request failed".to_string(), ToString::to_string),
+    }
+}
+
+/// The first failing test of `result` as `"Test «name» · message"`, or the error of a
+/// post-response script that threw. `None` when neither happened.
+fn failed_test_example(result: &RunResult) -> Option<String> {
+    if let Some(test) = result.tests.iter().find(|test| !test.passed) {
+        let mut text = format!("Test \u{ab}{}\u{bb}", test.name);
+        if let Some(message) = &test.message {
+            text.push_str(" \u{b7} ");
+            text.extend(message.chars().take(EXAMPLE_BODY_CHARS));
+        }
+        return Some(text);
+    }
+    match &result.failed_stage {
+        Some(stage @ FailedStage::Post(_)) => Some(stage.to_string()),
+        _ => None,
     }
 }
 

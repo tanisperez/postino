@@ -136,6 +136,7 @@ mod tests {
                 latency_us,
                 size,
                 is_error: status.is_error(),
+                tests: crate::TestsOutcome::None,
             });
         }
         log

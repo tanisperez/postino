@@ -775,9 +775,35 @@ pub struct SummaryData {
     /// Requests per status of each target, by target index. Empty when built from a snapshot,
     /// which does not keep them.
     pub target_statuses: Vec<Vec<(StatusKey, u64)>>,
+    /// Responses of each target with a status of 400 or above that do not count as errors,
+    /// because their tests passed (`postino_load::WindowStats::target_not_errors`), by target
+    /// index. Empty when built from a snapshot.
+    pub target_not_errors: Vec<Vec<(StatusKey, u64)>>,
 }
 
 impl SummaryData {
+    /// [`Self::target_not_errors`] of every target added up, by status.
+    #[must_use]
+    pub fn not_errors(&self) -> Vec<(StatusKey, u64)> {
+        let mut all: Vec<(StatusKey, u64)> = Vec::new();
+        for (status, count) in self.target_not_errors.iter().flatten() {
+            match all.iter_mut().find(|(key, _)| key == status) {
+                Some((_, sum)) => *sum += count,
+                None => all.push((*status, *count)),
+            }
+        }
+        all
+    }
+
+    /// The share of the responses that ran tests whose tests all passed, over every target;
+    /// `None` when no request ran tests.
+    #[must_use]
+    pub fn tests_pass_rate(&self) -> Option<f64> {
+        let run: u64 = self.per_target.iter().map(|stats| stats.tests_run).sum();
+        let passed: u64 = self.per_target.iter().map(|stats| stats.tests_passed).sum();
+        (run > 0).then(|| passed as f64 / run as f64)
+    }
+
     /// The Summary of a window's statistics.
     #[must_use]
     pub fn from_stats(stats: &WindowStats) -> Self {
@@ -791,6 +817,7 @@ impl SummaryData {
             statuses: stats.statuses.clone(),
             per_target: stats.per_target.clone(),
             target_statuses: stats.target_statuses.clone(),
+            target_not_errors: stats.target_not_errors.clone(),
         }
     }
 
@@ -807,6 +834,7 @@ impl SummaryData {
             statuses: snapshot.status_counts.clone(),
             per_target: snapshot.per_target.clone(),
             target_statuses: Vec::new(),
+            target_not_errors: Vec::new(),
         }
     }
 
@@ -932,6 +960,7 @@ mod tests {
                 latency_us: *latency_us,
                 size: 10,
                 is_error: status.is_error(),
+                tests: postino_load::TestsOutcome::None,
             });
         }
         log

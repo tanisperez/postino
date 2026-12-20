@@ -207,6 +207,7 @@ fn show_text(root: &Path, record: &RunRecord, style: Style) -> String {
             snapshot: &record.snapshot,
             values,
             targets: &record.target_labels,
+            error_rule: record.config.error_rule,
             compare: None,
             conditions,
         },
@@ -444,6 +445,7 @@ mod history_tests {
                     ..CommonArgs::default()
                 },
                 send: SendArgs::default(),
+                errors: postino_load::ErrorRule::Tests,
             };
             crate::load::execute(&args, &NoHooks).expect("run");
         }

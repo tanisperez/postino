@@ -739,12 +739,9 @@ fn render_tabs(
     load_test: &LoadTestTab,
     summary: &SummaryData,
 ) -> AnyElement {
-    let errors = summary
-        .statuses
-        .iter()
-        .filter(|(status, _)| status.is_error())
-        .map(|(_, count)| count)
-        .sum::<u64>();
+    // From the error rate, not the statuses: under the tests rule a 404 may not be an error and
+    // a 200 may be one (#323).
+    let errors = (summary.error_rate * summary.total as f64).round() as u64;
     let item = |tab: ResultsTab, label: String| {
         let item_weak = weak.clone();
         let tab_id = tab_id.to_string();

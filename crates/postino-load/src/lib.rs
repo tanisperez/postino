@@ -59,6 +59,7 @@ pub mod history;
 pub mod latency;
 mod metrics;
 pub mod progress;
+mod rule;
 mod run;
 pub mod samples;
 mod status;
@@ -73,6 +74,7 @@ pub use latency::{
 };
 pub use metrics::{ErrorExample, LoadSnapshot, SecondPoint, TargetStats};
 pub use progress::Progress;
+pub use rule::{ErrorRule, TestsOutcome};
 pub use run::{LoadRun, LoadSummary, SnapshotReader};
 pub use samples::{SampleLog, SampleRecord};
 pub use status::StatusKey;

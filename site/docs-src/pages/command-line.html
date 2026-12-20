@@ -145,6 +145,7 @@ $ postino load auth/login.postino crud/ --vus 20 --ramp-up 30s --think 200ms
         <tr><td><code>--ramp-up &lt;TIME&gt;</code></td><td>How long it takes to start every virtual user, at even intervals.</td><td><code>10s</code></td></tr>
         <tr><td><code>--think &lt;TIME&gt;</code></td><td>The pause of a virtual user after each pass over the requests.</td><td><code>0s</code></td></tr>
         <tr><td><code>--no-keep-alive</code></td><td>Opens a new connection for every request. See <a href="load-testing.html#connections">Connections</a>.</td><td>Keep-alive</td></tr>
+        <tr><td><code>--errors &lt;RULE&gt;</code></td><td>What counts as an error: <code>tests</code> (a failing test, or a status of 400 or higher for a request without tests) or <code>status</code> (a status of 400 or higher, whatever the tests say). <code>--stop-on-error</code> and <code>--fail-if</code> follow it. See <a href="load-testing.html#errors-rule">What counts as an error</a>.</td><td><code>tests</code></td></tr>
         <tr><td><code>--stop-on-error &lt;RATE&gt;</code></td><td>Ends the run early when the error rate goes above the rate, such as <code>5%</code>, once at least 50 requests have completed. The run then exits with code 1.</td><td>Off</td></tr>
         <tr><td><code>--fail-if &lt;CONDITION&gt;</code></td><td>A condition that fails the run when it holds at the end, repeatable. See below.</td><td></td></tr>
         <tr><td><code>--no-tui</code></td><td>Prints a progress line every 5 seconds instead of the dashboard.</td><td>The dashboard on a terminal</td></tr>
@@ -174,21 +175,21 @@ $ postino load auth/login.postino crud/ --vus 20 --ramp-up 30s --think 200ms
 </table></div>
 <p>When standard output is not a terminal, as in CI, or with <code>--no-tui</code>, a progress line is printed to standard error every 5 seconds, and <kbd>Ctrl+C</kbd> stops the run cleanly. Either way, the run ends with a summary on standard output: the totals, the latency, the statuses, the table per request, the comparison and each condition.</p>
 ```text title="postino load health.postino --env local --vus 10 --duration 6s --ramp-up 2s --fail-if 'p95>500ms'"
- postino load · health · 10 VUs · 6s · ramp-up 2s · think 0s · keep-alive
+ postino load · health · 10 VUs · 6s · ramp-up 2s · think 0s · keep-alive · errors by tests
  Finished after 00:06
  Saved as run 1 in .postino/runs
 
- Requests  27891   RPS 4647.1   Errors 0.0 %
+ Requests  27891   RPS 4647.1   Errors 0.0 % (by tests)
  Latency   p50 <1 ms   p95 1 ms   p99 2 ms   avg <1 ms   max 3 ms
  Status    200 × 27891
 
- Request        Count       p50       p95       p99   Errors
- GET health     27891     <1 ms      1 ms      2 ms    0.0 %
+ Request        Count       p50       p95       p99   Errors    Tests
+ GET health     27891     <1 ms      1 ms      2 ms    0.0 %  100.0 %
 
  Fail if
  ✓ p95 > 500 ms   was 1 ms
 ```
-<p>A load test exits with code 1 when a condition holds, when <code>--stop-on-error</code> ended it, or when no request completed, and with code 3 when no request got a response at all. A 4xx or 5xx response counts in the error rate but does not change the exit code by itself: use <code>--fail-if 'errors&gt;0%'</code> for that.</p>
+<p>A load test exits with code 1 when a condition holds, when <code>--stop-on-error</code> ended it, or when no request completed, and with code 3 when no request got a response at all. A 4xx or 5xx response that counts as an error raises the error rate but does not change the exit code by itself: use <code>--fail-if 'errors&gt;0%'</code> for that.</p>
 
 <h3 id="runs">runs</h3>
 ```shell

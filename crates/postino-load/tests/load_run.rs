@@ -52,6 +52,7 @@ fn a_short_run_produces_samples_for_every_target_with_a_200_status_count() {
         think_time: Duration::ZERO,
         stop_on_error_rate: None,
         reuse_connections: false,
+        error_rule: postino_load::ErrorRule::Tests,
     };
 
     let run = LoadRun::start(config, Environment::default(), SessionEnv::new(), runner());
@@ -91,6 +92,7 @@ fn ramp_up_starts_fewer_virtual_users_early_than_late() {
         think_time: Duration::from_millis(5),
         stop_on_error_rate: None,
         reuse_connections: false,
+        error_rule: postino_load::ErrorRule::Tests,
     };
 
     let run = LoadRun::start(config, Environment::default(), SessionEnv::new(), runner());
@@ -129,6 +131,7 @@ fn stop_ends_the_run_promptly() {
         think_time: Duration::ZERO,
         stop_on_error_rate: None,
         reuse_connections: false,
+        error_rule: postino_load::ErrorRule::Tests,
     };
 
     let run = LoadRun::start(config, Environment::default(), SessionEnv::new(), runner());
@@ -165,6 +168,7 @@ fn a_server_returning_500_with_a_stop_on_error_rate_stops_the_run_early() {
         think_time: Duration::ZERO,
         stop_on_error_rate: Some(0.1),
         reuse_connections: false,
+        error_rule: postino_load::ErrorRule::Tests,
     };
 
     let started = Instant::now();
@@ -226,6 +230,7 @@ fn a_post_script_env_change_flows_to_the_next_target_of_the_same_virtual_user() 
         think_time: Duration::from_millis(20),
         stop_on_error_rate: None,
         reuse_connections: false,
+        error_rule: postino_load::ErrorRule::Tests,
     };
 
     let run = LoadRun::start(config, Environment::default(), SessionEnv::new(), runner());
@@ -273,6 +278,7 @@ fn requests_and_connections(vus: u32, reuse_connections: bool) -> (usize, usize)
         think_time: Duration::from_millis(10),
         stop_on_error_rate: None,
         reuse_connections,
+        error_rule: postino_load::ErrorRule::Tests,
     };
     let summary =
         LoadRun::start(config, Environment::default(), SessionEnv::new(), runner()).join();
@@ -337,6 +343,7 @@ fn the_summary_log_has_one_sample_per_request_with_resolved_urls_and_sizes() {
         think_time: Duration::from_millis(5),
         stop_on_error_rate: None,
         reuse_connections: true,
+        error_rule: postino_load::ErrorRule::Tests,
     };
     let run = LoadRun::start(config, environment, SessionEnv::new(), runner());
 
@@ -415,6 +422,7 @@ fn read_samples_called_repeatedly_ends_with_the_same_log_as_the_summary() {
         think_time: Duration::from_millis(5),
         stop_on_error_rate: None,
         reuse_connections: true,
+        error_rule: postino_load::ErrorRule::Tests,
     };
     let run = LoadRun::start(config, Environment::default(), SessionEnv::new(), runner());
 
@@ -494,6 +502,7 @@ fn an_oauth_token_is_obtained_once_before_the_virtual_users_start() {
         think_time: Duration::ZERO,
         stop_on_error_rate: None,
         reuse_connections: false,
+        error_rule: postino_load::ErrorRule::Tests,
     };
     let summary = LoadRun::start(config, Environment::default(), SessionEnv::new(), runner).join();
     drop(server);
@@ -525,6 +534,7 @@ fn a_pause_holds_every_request_and_moves_the_end_later() {
         think_time: Duration::ZERO,
         stop_on_error_rate: None,
         reuse_connections: true,
+        error_rule: postino_load::ErrorRule::Tests,
     };
     let started = Instant::now();
     let run = LoadRun::start(config, Environment::default(), SessionEnv::new(), runner());
@@ -548,4 +558,87 @@ fn a_pause_holds_every_request_and_moves_the_end_later() {
     assert!(!summary.stopped_early);
     assert!(sent.load(Ordering::SeqCst) > before, "sent after resuming");
     assert!(total >= Duration::from_millis(1200), "ran for {total:?}");
+}
+
+/// A run of `targets` against `server` for 300 ms with one virtual user, under `rule`.
+fn short_run(targets: Vec<LoadTarget>, rule: postino_load::ErrorRule) -> postino_load::LoadSummary {
+    let config = LoadConfig {
+        targets,
+        vus: 1,
+        duration: Duration::from_millis(300),
+        ramp_up: Duration::ZERO,
+        think_time: Duration::from_millis(10),
+        stop_on_error_rate: None,
+        reuse_connections: false,
+        error_rule: rule,
+    };
+    LoadRun::start(config, Environment::default(), SessionEnv::new(), runner()).join()
+}
+
+/// Three requests: a 404 a passing test expects, a 200 whose test fails and a 404 without tests.
+fn targets_with_tests(url: &str) -> Vec<LoadTarget> {
+    let expected_404 = Request {
+        post_script: r#"test("missing", () => expect(res.status).toBe(404));"#.to_string(),
+        ..get(format!("{url}/missing"))
+    };
+    let failing_200 = Request {
+        post_script: r#"test("has id", () => expect(res.json().id).toBe(1));"#.to_string(),
+        ..get(format!("{url}/ok"))
+    };
+    vec![
+        LoadTarget::new("expected", expected_404),
+        LoadTarget::new("failing", failing_200),
+        LoadTarget::new("plain", get(format!("{url}/missing"))),
+    ]
+}
+
+#[test]
+fn by_tests_a_passing_test_forgives_its_status_and_a_failing_one_is_an_error() {
+    let server = TestServer::start();
+    let handle = server.serve(|captured: CapturedRequest| {
+        if captured.url == "/ok" {
+            StubResponse::new(200).with_body(r#"{"id":2}"#)
+        } else {
+            StubResponse::new(404)
+        }
+    });
+
+    let by_tests = short_run(
+        targets_with_tests(&server.url()),
+        postino_load::ErrorRule::Tests,
+    );
+    let by_status = short_run(
+        targets_with_tests(&server.url()),
+        postino_load::ErrorRule::Status,
+    );
+    drop(server);
+    handle.join().expect("test server thread panicked");
+
+    let rates = |summary: &postino_load::LoadSummary| {
+        summary
+            .snapshot
+            .per_target
+            .iter()
+            .map(|target| target.error_rate)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(rates(&by_tests), vec![0.0, 1.0, 1.0]);
+    assert_eq!(rates(&by_status), vec![1.0, 0.0, 1.0]);
+
+    let tests = &by_tests.snapshot.per_target;
+    assert_eq!(tests[0].tests_pass_rate(), Some(1.0));
+    assert_eq!(tests[1].tests_pass_rate(), Some(0.0));
+    assert_eq!(tests[2].tests_pass_rate(), None);
+
+    let example = by_tests
+        .snapshot
+        .error_examples
+        .iter()
+        .find(|example| example.tests)
+        .expect("an example of a failing test");
+    assert!(
+        example.text.starts_with("Test \u{ab}has id\u{bb}"),
+        "{}",
+        example.text
+    );
 }

@@ -302,6 +302,7 @@ pub fn stats_from_snapshot(snapshot: &LoadSnapshot) -> WindowStats {
         per_target: snapshot.per_target.clone(),
         target_statuses: Vec::new(),
         error_groups: Vec::new(),
+        target_not_errors: Vec::new(),
     }
 }
 
@@ -1015,12 +1016,20 @@ fn errors(input: &ReportInput) -> Vec<ReportErrorGroup> {
             let sample = input
                 .error_examples
                 .iter()
-                .find(|example| example.status == group.status)
+                .find(|example| example.status == group.status && example.tests == group.tests)
                 .map(|example| example.text.clone())
                 .unwrap_or_default();
             ReportErrorGroup {
                 code: status_text(group.status),
-                title: error_title(group.status, input.timeout_secs),
+                title: if group.tests {
+                    t!(
+                        "load_test.errors.tests_title",
+                        status = error_title(group.status, input.timeout_secs)
+                    )
+                    .into_owned()
+                } else {
+                    error_title(group.status, input.timeout_secs)
+                },
                 count: format_integer(group.count),
                 share: format!(
                     "{} %",
@@ -1111,6 +1120,8 @@ mod tests {
                     p95: 20_000,
                     p99: 40_000,
                     error_rate: 0.0,
+                    tests_run: 0,
+                    tests_passed: 0,
                 },
                 TargetStats {
                     count: 400,
@@ -1118,6 +1129,8 @@ mod tests {
                     p95: 40_000,
                     p99: 62_000,
                     error_rate: 0.025,
+                    tests_run: 0,
+                    tests_passed: 0,
                 },
             ],
             target_statuses: vec![
@@ -1128,6 +1141,7 @@ mod tests {
                     (StatusKey::Timeout, 10),
                 ],
             ],
+            target_not_errors: Vec::new(),
         }
     }
 
@@ -1140,6 +1154,7 @@ mod tests {
                 last_ms: 45_900,
                 per_second: vec![],
                 per_target: vec![20, 70],
+                tests: false,
             },
             ErrorGroup {
                 status: StatusKey::Timeout,
@@ -1148,6 +1163,7 @@ mod tests {
                 last_ms: 11_000,
                 per_second: vec![],
                 per_target: vec![0, 10],
+                tests: false,
             },
         ]
     }
@@ -1156,6 +1172,7 @@ mod tests {
         vec![ErrorExample {
             status: StatusKey::Code(429),
             text: "HTTP 429 \u{b7} rate limit".to_string(),
+            tests: false,
         }]
     }
 
@@ -1375,6 +1392,7 @@ mod tests {
                 latency_us: latency_ms * 1_000,
                 size: 0,
                 is_error: status.is_error(),
+                tests: postino_load::TestsOutcome::None,
             });
         };
         for i in 0..100u32 {

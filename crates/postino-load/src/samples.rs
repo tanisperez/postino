@@ -42,8 +42,10 @@ pub struct SampleRecord {
     pub latency_us: u32,
     /// The size of the response body in bytes, `0` when there was no response.
     pub size: u32,
-    /// Whether the sample counts as an error ([`StatusKey::is_error`]).
+    /// Whether the sample counts as an error, under the run's [`crate::ErrorRule`].
     pub is_error: bool,
+    /// What the request's tests said. [`crate::TestsOutcome::None`] in a log saved before 1.6.0.
+    pub tests: crate::TestsOutcome,
 }
 
 /// Every [`SampleRecord`] of a run in recording order, plus the table of the URLs they point to.
@@ -145,6 +147,7 @@ mod tests {
             latency_us: 1_000,
             size: 10,
             is_error: false,
+            tests: crate::TestsOutcome::None,
         }
     }
 

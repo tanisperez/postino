@@ -22,6 +22,7 @@ use std::ops::Range;
 
 use crate::metrics::{TargetStats, percentile};
 use crate::progress::{Progress, Ticker};
+use crate::rule::TestsOutcome;
 use crate::samples::SampleLog;
 use crate::status::StatusKey;
 use crate::threshold::ThresholdInputs;
@@ -86,6 +87,9 @@ pub struct LatencyHistogram {
 pub struct ErrorGroup {
     /// The status shared by every error of the group.
     pub status: StatusKey,
+    /// Whether the errors of the group were made by failing tests ([`TestsOutcome::Failed`]),
+    /// which are grouped apart from the errors of the same status the tests did not decide.
+    pub tests: bool,
     /// How many errors of this status fall in the window.
     pub count: u64,
     /// When the first of them completed, in milliseconds since the run started.
@@ -131,6 +135,24 @@ pub struct WindowStats {
     /// The errors grouped by status, the most frequent first, built only from samples inside the
     /// window.
     pub error_groups: Vec<ErrorGroup>,
+    /// How many samples of each target have a status of 400 or above that does not count as an
+    /// error, because its tests passed ([`crate::ErrorRule::Tests`]). Indexed like
+    /// [`Self::per_target`], ordered like [`Self::statuses`], empty lists when there are none.
+    pub target_not_errors: Vec<Vec<(StatusKey, u64)>>,
+}
+
+impl WindowStats {
+    /// How many samples of every target have `status` without counting as errors, see
+    /// [`Self::target_not_errors`].
+    #[must_use]
+    pub fn not_errors(&self, status: StatusKey) -> u64 {
+        self.target_not_errors
+            .iter()
+            .flatten()
+            .filter(|(key, _)| *key == status)
+            .map(|(_, count)| count)
+            .sum()
+    }
 }
 
 impl WindowStats {
@@ -152,6 +174,7 @@ impl WindowStats {
 /// sparkline.
 struct GroupBuilder {
     status: StatusKey,
+    tests: bool,
     in_window: u64,
     first_ms: u32,
     last_ms: u32,
@@ -214,6 +237,8 @@ fn compute(
     let mut latencies: Vec<u32> = Vec::new();
     let mut target_latencies: Vec<Vec<u32>> = vec![Vec::new(); target_count];
     let mut target_errors = vec![0u64; target_count];
+    let mut target_tests = vec![(0u64, 0u64); target_count];
+    let mut target_not_errors: Vec<Vec<(StatusKey, u64)>> = vec![Vec::new(); target_count];
     let mut errors = 0u64;
     let mut statuses: Vec<(StatusKey, u64)> = Vec::new();
     let mut target_statuses: Vec<Vec<(StatusKey, u64)>> = vec![Vec::new(); target_count];
@@ -228,14 +253,16 @@ fn compute(
         let target = sample.target as usize;
 
         if sample.is_error {
+            let by_tests = sample.tests == TestsOutcome::Failed;
             let index = match groups
                 .iter()
-                .position(|group| group.status == sample.status)
+                .position(|group| group.status == sample.status && group.tests == by_tests)
             {
                 Some(index) => index,
                 None => {
                     groups.push(GroupBuilder {
                         status: sample.status,
+                        tests: by_tests,
                         in_window: 0,
                         first_ms: u32::MAX,
                         last_ms: 0,
@@ -276,6 +303,12 @@ fn compute(
             values.push(sample.latency_us);
             if sample.is_error {
                 target_errors[target] += 1;
+            } else if sample.status.is_error() {
+                count_status(&mut target_not_errors[target], sample.status);
+            }
+            if sample.tests.ran() {
+                target_tests[target].0 += 1;
+                target_tests[target].1 += u64::from(sample.tests == TestsOutcome::Passed);
             }
         }
     }
@@ -287,7 +320,8 @@ fn compute(
     let per_target = target_latencies
         .into_iter()
         .zip(target_errors)
-        .map(|(mut values, errors)| {
+        .zip(target_tests)
+        .map(|((mut values, errors), (tests_run, tests_passed))| {
             values.sort_unstable();
             let count = values.len() as u64;
             TargetStats {
@@ -296,12 +330,14 @@ fn compute(
                 p95: percentile(&values, 95.0),
                 p99: percentile(&values, 99.0),
                 error_rate: ratio(errors, count),
+                tests_run,
+                tests_passed,
             }
         })
         .collect();
 
     statuses.sort_by_key(|(status, _)| status_order(*status));
-    for counts in &mut target_statuses {
+    for counts in target_statuses.iter_mut().chain(&mut target_not_errors) {
         counts.sort_by_key(|(status, _)| status_order(*status));
     }
 
@@ -310,6 +346,7 @@ fn compute(
         .filter(|group| group.in_window > 0)
         .map(|group| ErrorGroup {
             status: group.status,
+            tests: group.tests,
             count: group.in_window,
             first_ms: group.first_ms,
             last_ms: group.last_ms,
@@ -341,6 +378,7 @@ fn compute(
         per_target,
         target_statuses,
         error_groups,
+        target_not_errors,
     }
 }
 
@@ -414,6 +452,7 @@ mod tests {
                 latency_us,
                 size: 0,
                 is_error: status.is_error(),
+                tests: crate::TestsOutcome::None,
             });
         }
         log
@@ -678,6 +717,7 @@ mod tests {
                 latency_us: 1_000 + next() % 90_000,
                 size: 100,
                 is_error: status.is_error(),
+                tests: crate::TestsOutcome::None,
             });
         }
 

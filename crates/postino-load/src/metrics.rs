@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::rule::TestsOutcome;
 use crate::samples::{SampleLog, SampleRecord};
 use crate::status::StatusKey;
 
@@ -39,6 +40,8 @@ pub(crate) struct Sample {
     /// it, since a caller may have a status of [`StatusKey::Code`] with a value below 400 alongside
     /// a script failure that is still not counted as an error, see [`StatusKey::is_error`].
     pub is_error: bool,
+    /// What the request's tests said.
+    pub tests: TestsOutcome,
 }
 
 /// One point of the throughput and latency time series
@@ -75,8 +78,13 @@ pub struct ErrorExample {
     pub status: StatusKey,
     /// For an HTTP status, `"HTTP <code>"` followed, when the body is not empty, by `" \u{b7} "`
     /// and the first 160 characters of the body (whitespace runs collapsed to one space). For a
-    /// timeout or a failure, the text of the error.
+    /// timeout or a failure, the text of the error. For errors made by a failing test, the test's
+    /// name and message.
     pub text: String,
+    /// Whether the example is of errors made by failing tests ([`TestsOutcome::Failed`]) rather
+    /// than by the status alone. `false` in a run saved before 1.6.0.
+    #[serde(default)]
+    pub tests: bool,
 }
 
 /// Metrics for a single [`crate::LoadTarget`], one row of the per-request table.
@@ -92,6 +100,20 @@ pub struct TargetStats {
     pub p99: u32,
     /// The fraction of this target's samples that were errors (`0.0` to `1.0`).
     pub error_rate: f64,
+    /// How many of its samples ran tests ([`TestsOutcome::ran`]). `0` in a run saved before 1.6.0.
+    #[serde(default)]
+    pub tests_run: u64,
+    /// Of those, how many passed every test.
+    #[serde(default)]
+    pub tests_passed: u64,
+}
+
+impl TargetStats {
+    /// The share of the samples that ran tests whose tests all passed, `None` when none ran.
+    #[must_use]
+    pub fn tests_pass_rate(&self) -> Option<f64> {
+        (self.tests_run > 0).then(|| self.tests_passed as f64 / self.tests_run as f64)
+    }
 }
 
 /// A point-in-time read of a load test's metrics: live while it runs, final once it stops.
@@ -184,6 +206,8 @@ struct SecondPercentiles {
 struct TargetBucket {
     count: u64,
     errors: u64,
+    tests_run: u64,
+    tests_passed: u64,
     latencies_us: Vec<u32>,
 }
 
@@ -231,16 +255,19 @@ impl Aggregator {
             latency_us: sample.latency_us,
             size: sample.size,
             is_error: sample.is_error,
+            tests: sample.tests,
         });
+        let by_tests = sample.tests == TestsOutcome::Failed;
         if sample.is_error
             && !self
                 .error_examples
                 .iter()
-                .any(|known| known.status == sample.status)
+                .any(|known| known.status == sample.status && known.tests == by_tests)
         {
             self.error_examples.push(ErrorExample {
                 status: sample.status,
                 text: example(),
+                tests: by_tests,
             });
         }
 
@@ -275,6 +302,10 @@ impl Aggregator {
             bucket.count += 1;
             if sample.is_error {
                 bucket.errors += 1;
+            }
+            if sample.tests.ran() {
+                bucket.tests_run += 1;
+                bucket.tests_passed += u64::from(sample.tests == TestsOutcome::Passed);
             }
             bucket.latencies_us.push(sample.latency_us);
         }
@@ -365,6 +396,8 @@ impl Aggregator {
                 .map(|bucket| PendingTarget {
                     count: bucket.count,
                     errors: bucket.errors,
+                    tests_run: bucket.tests_run,
+                    tests_passed: bucket.tests_passed,
                     latencies_us: bucket.latencies_us.clone(),
                 })
                 .collect(),
@@ -404,6 +437,8 @@ pub(crate) struct PendingSnapshot {
 struct PendingTarget {
     count: u64,
     errors: u64,
+    tests_run: u64,
+    tests_passed: u64,
     latencies_us: Vec<u32>,
 }
 
@@ -430,6 +465,8 @@ impl PendingSnapshot {
                     p95: percentile(&sorted, 95.0),
                     p99: percentile(&sorted, 99.0),
                     error_rate: ratio(target.errors, target.count),
+                    tests_run: target.tests_run,
+                    tests_passed: target.tests_passed,
                 }
             })
             .collect();
@@ -530,6 +567,7 @@ mod tests {
             size: 10,
             status,
             is_error: status.is_error(),
+            tests: crate::TestsOutcome::None,
         }
     }
 
@@ -724,6 +762,7 @@ mod tests {
                 latency_us: 5_000,
                 size: 77,
                 is_error: true,
+                tests: crate::TestsOutcome::None,
             }
         );
         assert_eq!((samples[1].url, samples[2].url), (1, 0));
@@ -751,11 +790,13 @@ mod tests {
             vec![
                 ErrorExample {
                     status: StatusKey::Code(500),
-                    text: "first".to_string()
+                    text: "first".to_string(),
+                    tests: false,
                 },
                 ErrorExample {
                     status: StatusKey::Timeout,
-                    text: "slow".to_string()
+                    text: "slow".to_string(),
+                    tests: false,
                 },
             ]
         );

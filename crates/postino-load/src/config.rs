@@ -65,4 +65,6 @@ pub struct LoadConfig {
     /// kept for the whole run. When `false`, every request opens a new connection (with its TLS
     /// handshake over HTTPS) and closes it, measuring clients that always connect from scratch.
     pub reuse_connections: bool,
+    /// What counts as an error: the tests of each request, or only its status.
+    pub error_rule: crate::ErrorRule,
 }

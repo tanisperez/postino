@@ -105,6 +105,7 @@ mod tests {
             latency_us,
             size: 0,
             is_error,
+            tests: postino_load::TestsOutcome::None,
         }
     }
 

@@ -209,6 +209,7 @@ pub(crate) fn execute(args: &LoadArgs, hooks: &dyn AppHooks) -> Result<u8, CliEr
         think_time: args.think,
         stop_on_error_rate: args.stop_on_error,
         reuse_connections: !args.no_keep_alive,
+        error_rule: args.errors,
     };
     let config_summary = LoadConfigSummary::from(&config);
     let thresholds: Vec<_> = args
@@ -218,7 +219,7 @@ pub(crate) fn execute(args: &LoadArgs, hooks: &dyn AppHooks) -> Result<u8, CliEr
         .filter_map(fail_if::FailIf::to_threshold)
         .collect();
     let header_line = format!(
-        "postino load · {label} · {} VUs · {} · ramp-up {} · think {} · {}",
+        "postino load · {label} · {} VUs · {} · ramp-up {} · think {} · {} · errors by {}",
         args.vus,
         summary::span(args.duration),
         summary::span(args.ramp_up),
@@ -227,7 +228,8 @@ pub(crate) fn execute(args: &LoadArgs, hooks: &dyn AppHooks) -> Result<u8, CliEr
             "new connections"
         } else {
             "keep-alive"
-        }
+        },
+        args.errors.name()
     );
     let record_of = |snapshot: LoadSnapshot, stopped_early: bool, started_at_unix: u64| RunRecord {
         number,
@@ -375,6 +377,7 @@ pub(crate) fn execute(args: &LoadArgs, hooks: &dyn AppHooks) -> Result<u8, CliEr
             snapshot,
             values,
             targets: &target_rows,
+            error_rule: args.errors,
             compare: compare
                 .as_ref()
                 .map(|(number, previous)| (*number, postino_load::compare(previous, snapshot))),
@@ -438,6 +441,7 @@ mod tests {
                 ..CommonArgs::default()
             },
             send: crate::args::SendArgs::default(),
+            errors: postino_load::ErrorRule::Tests,
         }
     }
 

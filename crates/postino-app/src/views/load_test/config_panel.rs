@@ -16,8 +16,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 
-use postino_load::ThresholdMetric;
+use postino_load::{ErrorRule, ThresholdMetric};
 
+use crate::state::features::Feature;
 use crate::state::load_test::{
     LoadTestConfigInputs, LoadTestTab, LoadTestTarget, TargetKind, ThresholdInput,
     threshold_metric_label, threshold_unit,
@@ -309,6 +310,14 @@ impl AppView {
                         &self.load_test_entities.thresholds,
                         is_running,
                         cx,
+                    ))
+                    .child(render_error_rule(
+                        weak.clone(),
+                        tab_id,
+                        &palette,
+                        load_test.config.error_rule,
+                        self.feature_on(Feature::Scripts),
+                        is_running,
                     ))
                     .child({
                         let weak = weak.clone();
@@ -842,6 +851,69 @@ fn render_switch_row(
                 .on_click(move |checked, _, cx| on_change(*checked, cx)),
             palette,
         ))
+        .into_any_element()
+}
+
+/// The "Errors" row: what counts as an error, by tests or by status only (#323), between the
+/// thresholds and "Stop on errors", which both follow it. With the scripts off there are no tests
+/// to go by: "Status only" is shown selected and disabled, with the reason below.
+fn render_error_rule(
+    weak: WeakEntity<AppView>,
+    tab_id: &str,
+    palette: &Palette,
+    rule: ErrorRule,
+    scripts_on: bool,
+    is_running: bool,
+) -> AnyElement {
+    let shown = if scripts_on { rule } else { ErrorRule::Status };
+    let disabled = is_running || !scripts_on;
+    let item = |value: ErrorRule, label: String| {
+        let weak = weak.clone();
+        let tab_id = tab_id.to_string();
+        SegmentedItem::new(label)
+            .selected(shown == value)
+            .on_click(move |_, cx| {
+                if disabled {
+                    return;
+                }
+                let _ = weak.update(cx, |view, cx| {
+                    view.set_load_test_error_rule(&tab_id, value, cx);
+                });
+            })
+    };
+    let hint = if !scripts_on {
+        t!("load_test.config.errors_scripts_off")
+    } else if shown == ErrorRule::Tests {
+        t!("load_test.config.errors_by_tests_hint")
+    } else {
+        t!("load_test.config.errors_by_status_hint")
+    };
+    v_flex()
+        .gap(px(6.0))
+        .when(disabled, |row| row.opacity(0.5))
+        .child(
+            div()
+                .text_size(px(12.0))
+                .font_weight(FontWeight::MEDIUM)
+                .child(t!("load_test.config.errors")),
+        )
+        .child(
+            SegmentedControl::new("load-test-error-rule")
+                .item(item(
+                    ErrorRule::Tests,
+                    t!("load_test.config.errors_by_tests").into_owned(),
+                ))
+                .item(item(
+                    ErrorRule::Status,
+                    t!("load_test.config.errors_by_status").into_owned(),
+                )),
+        )
+        .child(
+            div()
+                .text_size(px(12.0))
+                .text_color(palette.fg_subtle)
+                .child(hint),
+        )
         .into_any_element()
 }
 

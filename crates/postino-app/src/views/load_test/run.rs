@@ -131,6 +131,12 @@ impl AppView {
             .iter()
             .map(|target| (target.request.method.clone(), target.id.clone()))
             .collect();
+        // Without scripts there are no tests to go by (#323).
+        let error_rule = if self.feature_on(crate::state::features::Feature::Scripts) {
+            resolved.error_rule
+        } else {
+            postino_load::ErrorRule::Status
+        };
         let config = LoadConfig {
             targets,
             vus: resolved.vus,
@@ -139,6 +145,7 @@ impl AppView {
             think_time: Duration::from_millis(resolved.think_time_ms),
             stop_on_error_rate: resolved.stop_on_error_rate,
             reuse_connections: resolved.reuse_connections,
+            error_rule,
         };
         let config_summary = LoadConfigSummary::from(&config);
         log::info!(
@@ -199,6 +206,7 @@ impl AppView {
             load_test.compare_snapshot = None;
             load_test.target_rows = target_rows;
             load_test.run_reuse_connections = Some(resolved.reuse_connections);
+            load_test.run_error_rule = Some(error_rule);
             load_test.run_duration_secs = Some(resolved.duration_secs);
             load_test.run_thresholds = resolved.thresholds.clone();
             load_test.run_vus = Some(resolved.vus);

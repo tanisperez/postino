@@ -222,6 +222,10 @@ pub struct LoadArgs {
     /// Open a new connection for every request instead of reusing them.
     #[arg(long)]
     pub no_keep_alive: bool,
+    /// What counts as an error: tests (a failing test, or 400 and above without tests) or
+    /// status (400 and above, whatever the tests say).
+    #[arg(long, value_name = "RULE", default_value = "tests", value_parser = parse_error_rule)]
+    pub errors: postino_load::ErrorRule,
     /// Stop early above this error rate, such as 5%.
     #[arg(long, value_name = "RATE", value_parser = parse_percent)]
     pub stop_on_error: Option<f64>,
@@ -430,6 +434,12 @@ pub struct CompletionsArgs {
     pub shell: CompletionShell,
 }
 
+/// `tests` or `status`, the `--errors` rule.
+fn parse_error_rule(text: &str) -> Result<postino_load::ErrorRule, String> {
+    postino_load::ErrorRule::parse(text)
+        .ok_or_else(|| format!("expected tests or status, got {text:?}"))
+}
+
 /// `5%`, `0.5%` or `5`: a percentage, returned as a fraction.
 fn parse_percent(text: &str) -> Result<f64, String> {
     let number = text.trim().trim_end_matches('%').trim();
@@ -628,11 +638,24 @@ mod tests {
             panic!("not load");
         };
         assert_eq!(load.vus, 20);
+        assert_eq!(load.errors, postino_load::ErrorRule::Tests);
         assert_eq!(load.stop_on_error, Some(0.05));
         assert_eq!(load.fail_if.len(), 2);
         assert!(parse(&["load", "--vus", "0"]).is_err());
         assert!(parse(&["load", "--vus", "501"]).is_err());
         assert!(parse(&["load", "--fail-if", "p95"]).is_err());
+    }
+
+    #[test]
+    fn the_error_rule_is_tests_or_status() {
+        let ConsoleCommand::Load(load) = parse(&["load", "--errors", "status"])
+            .expect("valid")
+            .command
+        else {
+            panic!("not load");
+        };
+        assert_eq!(load.errors, postino_load::ErrorRule::Status);
+        assert!(parse(&["load", "--errors", "both"]).is_err());
     }
 
     #[test]

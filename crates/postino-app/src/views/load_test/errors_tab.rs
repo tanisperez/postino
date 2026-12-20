@@ -168,7 +168,7 @@ fn render_group(
     let example = snapshot
         .error_examples
         .iter()
-        .find(|example| example.status == group.status)
+        .find(|example| example.status == group.status && example.tests == group.tests)
         .map(|example| example.text.clone());
     let status = group.status;
     let tab_id = tab_id.to_string();
@@ -208,7 +208,17 @@ fn render_group(
                         .min_w_0()
                         .truncate()
                         .font_weight(FontWeight::MEDIUM)
-                        .child(error_title(group.status, timeout_secs)),
+                        .child(if group.tests {
+                            // Errors made by failing tests, apart from the same status the tests
+                            // did not decide (#323).
+                            t!(
+                                "load_test.errors.tests_title",
+                                status = error_title(group.status, timeout_secs)
+                            )
+                            .into_owned()
+                        } else {
+                            error_title(group.status, timeout_secs)
+                        }),
                 )
                 .child(
                     div()
@@ -225,7 +235,8 @@ fn render_group(
                 )
                 .child(
                     Button::new(SharedString::from(format!(
-                        "load-test-error-view-{status:?}"
+                        "load-test-error-view-{status:?}-{}",
+                        group.tests
                     )))
                     .neutral_bordered(
                         cx,

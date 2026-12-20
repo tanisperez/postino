@@ -7,7 +7,8 @@
 use postino_core::Method;
 use postino_load::history::RunRecordHeader;
 use postino_load::{
-    LatencyScale, LatencyView, LoadSnapshot, SampleLog, Threshold, ThresholdMetric, WindowStats,
+    ErrorRule, LatencyScale, LatencyView, LoadSnapshot, SampleLog, Threshold, ThresholdMetric,
+    WindowStats,
 };
 use postino_workspace::Node;
 
@@ -153,6 +154,8 @@ pub struct LoadTestConfigInputs {
     pub stop_on_error: bool,
     /// Whether "Reuse connections" is on.
     pub reuse_connections: bool,
+    /// The "Errors" choice: what counts as an error (#323).
+    pub error_rule: ErrorRule,
     /// The "Thresholds" rows, in the order they were added, at most one per metric.
     pub thresholds: Vec<ThresholdInput>,
 }
@@ -281,6 +284,7 @@ impl Default for LoadTestConfigInputs {
             think_time_ms: DEFAULT_THINK_TIME_MS.to_string(),
             stop_on_error: true,
             reuse_connections: true,
+            error_rule: ErrorRule::Tests,
             thresholds: Vec::new(),
         }
     }
@@ -298,6 +302,7 @@ impl LoadTestConfigInputs {
             think_time_ms: clamp_think_time_ms(&self.think_time_ms),
             stop_on_error_rate: self.stop_on_error.then_some(STOP_ON_ERROR_RATE),
             reuse_connections: self.reuse_connections,
+            error_rule: self.error_rule,
             thresholds: self
                 .thresholds
                 .iter()
@@ -323,6 +328,9 @@ pub struct ResolvedLoadTestConfig {
     pub stop_on_error_rate: Option<f64>,
     /// Whether each virtual user reuses its connections (`postino_load::LoadConfig`).
     pub reuse_connections: bool,
+    /// What counts as an error. The run uses [`ErrorRule::Status`] when the scripts are off,
+    /// whatever this says (`views/load_test/run.rs`).
+    pub error_rule: ErrorRule,
     /// The thresholds whose limit parses; a row still being typed is left out.
     pub thresholds: Vec<Threshold>,
 }
@@ -374,6 +382,9 @@ pub struct LoadTestTab {
     /// Whether the run shown reused its connections: set when a run starts and when a past run
     /// is viewed, since the config panel may have changed since. `None` before the first run.
     pub run_reuse_connections: Option<bool>,
+    /// What counted as an error in the run shown, set like [`Self::run_reuse_connections`].
+    /// `None` before the first run.
+    pub run_error_rule: Option<ErrorRule>,
     /// The duration the run shown was configured with, in seconds: set when a run starts and
     /// when a past run is viewed, since the config panel may have changed since (#135). `None`
     /// before the first run.
@@ -522,6 +533,7 @@ impl LoadTestTab {
             history: Vec::new(),
             target_rows: Vec::new(),
             run_reuse_connections: None,
+            run_error_rule: None,
             run_duration_secs: None,
             run_thresholds: Vec::new(),
             run_vus: None,

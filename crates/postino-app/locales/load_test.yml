@@ -60,6 +60,36 @@ _version: 2
   es: "%{count} peticiones"
   gl: "%{count} peticións"
   it: "%{count} richieste"
+"load_test.config.errors":
+  en: "Errors"
+  es: "Errores"
+  gl: "Erros"
+  it: "Errori"
+"load_test.config.errors_by_tests":
+  en: "By tests"
+  es: "Según los tests"
+  gl: "Segundo os tests"
+  it: "In base ai test"
+"load_test.config.errors_by_status":
+  en: "Status only"
+  es: "Solo el estado"
+  gl: "Só o estado"
+  it: "Solo lo stato"
+"load_test.config.errors_by_tests_hint":
+  en: "A request with tests is an error if any of them fails. Without tests, if its status is 400 or above. Timeouts and send failures are always errors."
+  es: "Una petición con tests es un error si falla alguno. Sin tests, si el estado es 400 o más. Los timeouts y los fallos de envío son siempre errores."
+  gl: "Unha petición con tests é un erro se falla algún. Sen tests, se o estado é 400 ou máis. Os timeouts e os fallos de envío son sempre erros."
+  it: "Una richiesta con test è un errore se ne fallisce almeno uno. Senza test, se lo stato è 400 o superiore. Timeout e invii falliti sono sempre errori."
+"load_test.config.errors_by_status_hint":
+  en: "A status of 400 or above is an error, whatever the tests say. Timeouts and send failures are always errors."
+  es: "Un estado de 400 o más es un error, digan lo que digan los tests. Los timeouts y los fallos de envío son siempre errores."
+  gl: "Un estado de 400 ou máis é un erro, digan o que digan os tests. Os timeouts e os fallos de envío son sempre erros."
+  it: "Uno stato di 400 o superiore è un errore, qualunque cosa dicano i test. Timeout e invii falliti sono sempre errori."
+"load_test.config.errors_scripts_off":
+  en: "Scripts are turned off"
+  es: "Los scripts están apagados"
+  gl: "Os scripts están apagados"
+  it: "Gli script sono disattivati"
 "load_test.config.stop_on_errors":
   en: "Stop on errors"
   es: "Detener si hay errores"
@@ -170,6 +200,11 @@ _version: 2
   es: "Errores"
   gl: "Erros"
   it: "Errori"
+"load_test.kpi.by_tests":
+  en: "by tests"
+  es: "según los tests"
+  gl: "segundo os tests"
+  it: "in base ai test"
 "load_test.kpi.total":
   en: "Total"
   es: "Total"
@@ -200,6 +235,11 @@ _version: 2
   es: "Cantidad"
   gl: "Cantidade"
   it: "Conteggio"
+"load_test.table.tests":
+  en: "Tests"
+  es: "Tests"
+  gl: "Tests"
+  it: "Test"
 "load_test.table.target_n":
   en: "Target %{number}"
   es: "Destino %{number}"
@@ -385,6 +425,11 @@ _version: 2
   es: "Sin respuesta en %{secs} s"
   gl: "Sen resposta en %{secs} s"
   it: "Nessuna risposta in %{secs} s"
+"load_test.errors.tests_title":
+  en: "Failed tests · %{status}"
+  es: "Tests fallidos · %{status}"
+  gl: "Tests fallidos · %{status}"
+  it: "Test falliti · %{status}"
 "load_test.errors.failed_title":
   en: "Request failed"
   es: "La petición falló"
@@ -525,6 +570,11 @@ _version: 2
   es: "Todas las peticiones"
   gl: "Todas as peticións"
   it: "Tutte le richieste"
+"load_test.status_bar.not_counted":
+  en: "%{status} · not an error: its tests pass"
+  es: "%{status} · no cuenta: sus tests pasan"
+  gl: "%{status} · non conta: os seus tests pasan"
+  it: "%{status} · non conta: i suoi test passano"
 "load_test.status_bar.title":
   en: "%{name} · %{responses}"
   es: "%{name} · %{responses}"

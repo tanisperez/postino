@@ -460,6 +460,8 @@ mod tests {
                 p95: 112_000,
                 p99: 240_000,
                 error_rate: 0.004,
+                tests_run: 0,
+                tests_passed: 0,
             }],
             error_examples: Vec::new(),
         }

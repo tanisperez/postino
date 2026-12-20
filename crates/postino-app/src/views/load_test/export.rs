@@ -222,6 +222,9 @@ impl ExportSource {
                 stop_on_error_rate: config.stop_on_error_rate,
                 target_count: target_count.max(snapshot.per_target.len()),
                 reuse_connections: load_test.run_reuse_connections.unwrap_or(false),
+                error_rule: load_test
+                    .run_error_rule
+                    .unwrap_or_else(postino_load::ErrorRule::legacy),
             },
             snapshot: snapshot.clone(),
             stopped_early: load_test.status == LoadTestStatus::Stopped,
@@ -945,6 +948,7 @@ mod tests {
                     latency_us: 20_000,
                     size: 100,
                     is_error: failed,
+                    tests: postino_load::TestsOutcome::None,
                 });
             }
         }

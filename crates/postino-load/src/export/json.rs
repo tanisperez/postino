@@ -65,6 +65,7 @@ struct WindowJson {
 
 #[derive(Serialize)]
 struct Summary {
+    error_rule: &'static str,
     total: u64,
     rps: f64,
     p50_ms: f64,
@@ -113,11 +114,13 @@ struct PerRequestJson<'a> {
     p95_ms: f64,
     p99_ms: f64,
     error_rate: f64,
+    tests_pass_rate: Option<f64>,
 }
 
 #[derive(Serialize)]
 struct ErrorJson<'a> {
     status: String,
+    tests: bool,
     count: u64,
     first_ms: u32,
     last_ms: u32,
@@ -136,6 +139,7 @@ struct RequestJson<'a> {
     latency_ms: f64,
     size_bytes: u32,
     error: bool,
+    tests: &'static str,
 }
 
 /// Microseconds as milliseconds.
@@ -151,7 +155,8 @@ fn ms(us: u32) -> f64 {
 ///
 /// - `run`: `number`, `started_at_unix`, `target`, `config`, `stopped_early` and `window`
 ///   (`{start_s, end_s}` for a range, `null` for the whole run).
-/// - `summary`: `total`, `rps`, `p50_ms`, `p95_ms`, `p99_ms`, `error_rate`.
+/// - `summary`: `error_rule` (`"tests"` or `"status"`, [`crate::ErrorRule::name`]), `total`,
+///   `rps`, `p50_ms`, `p95_ms`, `p99_ms`, `error_rate`.
 /// - `thresholds`: `metric`, `limit`, `value` and `passed` for each threshold of the record,
 ///   checked against `stats`.
 /// - `series`: `second`, `rps`, `vus`, `p50_ms`, `p90_ms`, `p95_ms` and `p99_ms` of each second
@@ -159,11 +164,14 @@ fn ms(us: u32) -> f64 {
 /// - `histogram`: `bucket_ms` and `counts`.
 /// - `statuses`: `status` and `count`. A status is a string everywhere in this file: the HTTP
 ///   code (`"200"`), `"timeout"` or `"failed"`.
-/// - `per_request`: `method`, `name`, `count`, `p50_ms`, `p95_ms`, `p99_ms`, `error_rate`.
-/// - `errors`: `status`, `count`, `first_ms`, `last_ms` and `example`, the text of the first
-///   error of that status in the run (`null` when the record has none).
+/// - `per_request`: `method`, `name`, `count`, `p50_ms`, `p95_ms`, `p99_ms`, `error_rate` and
+///   `tests_pass_rate`, the share of its responses whose tests passed (`null` without tests).
+/// - `errors`: `status`, `tests` (whether failing tests made them errors), `count`, `first_ms`,
+///   `last_ms` and `example`, the text of the first error of that kind in the run (`null` when
+///   the record has none).
 /// - `requests`: every sample of `log` inside the window with the same fields as
-///   [`super::csv::requests_csv`] (`error` is a boolean here). An empty array when `log` is
+///   [`super::csv::requests_csv`] (`error` is a boolean here), plus `tests`: `""`, `"pass"` or
+///   `"fail"`. An empty array when `log` is
 ///   `None`, which is the case for a run saved before the samples were kept.
 #[must_use]
 pub fn run_json(
@@ -247,6 +255,7 @@ fn build(
                 p95_ms: ms(target.p95),
                 p99_ms: ms(target.p99),
                 error_rate: target.error_rate,
+                tests_pass_rate: target.tests_pass_rate(),
             }
         })
         .collect();
@@ -256,6 +265,7 @@ fn build(
         .iter()
         .map(|group| ErrorJson {
             status: status_text(group.status),
+            tests: group.tests,
             count: group.count,
             first_ms: group.first_ms,
             last_ms: group.last_ms,
@@ -263,7 +273,7 @@ fn build(
                 .snapshot
                 .error_examples
                 .iter()
-                .find(|example| example.status == group.status)
+                .find(|example| example.status == group.status && example.tests == group.tests)
                 .map(|example| example.text.as_str()),
         })
         .collect();
@@ -284,6 +294,7 @@ fn build(
                     latency_ms: f64::from(sample.latency_us) / 1_000.0,
                     size_bytes: sample.size,
                     error: sample.is_error,
+                    tests: sample.tests.csv_text(),
                 }
             })
             .collect()
@@ -302,6 +313,7 @@ fn build(
             }),
         },
         summary: Summary {
+            error_rule: record.config.error_rule.name(),
             total: stats.total,
             rps: stats.rps,
             p50_ms: ms(stats.p50),
@@ -376,6 +388,7 @@ mod tests {
                 latency_us,
                 size,
                 is_error: status.is_error(),
+                tests: crate::TestsOutcome::None,
             });
         }
         log
@@ -393,6 +406,7 @@ mod tests {
             think_time: Duration::ZERO,
             stop_on_error_rate: None,
             reuse_connections: true,
+            error_rule: crate::ErrorRule::Tests,
         };
         let point = |rps, vus| SecondPoint {
             rps,
@@ -425,15 +439,19 @@ mod tests {
                     p95: 12_000,
                     p99: 12_000,
                     error_rate: 0.0,
+                    tests_run: 0,
+                    tests_passed: 0,
                 }],
                 error_examples: vec![
                     ErrorExample {
                         status: StatusKey::Code(429),
                         text: "HTTP 429 \u{b7} slow down".to_string(),
+                        tests: false,
                     },
                     ErrorExample {
                         status: StatusKey::Timeout,
                         text: "timed out".to_string(),
+                        tests: false,
                     },
                 ],
             },

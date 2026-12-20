@@ -267,6 +267,19 @@ impl AppView {
         });
     }
 
+    /// Sets the "Errors" choice, what counts as an error.
+    pub(crate) fn set_load_test_error_rule(
+        &mut self,
+        tab_id: &str,
+        rule: postino_load::ErrorRule,
+        cx: &mut Context<Self>,
+    ) {
+        if self.load_test_is_running(tab_id) {
+            return;
+        }
+        self.edit_load_test(tab_id, cx, |load_test| load_test.config.error_rule = rule);
+    }
+
     /// Toggles the "Reuse connections" switch.
     pub(crate) fn set_load_test_reuse_connections(
         &mut self,
@@ -436,6 +449,7 @@ impl AppView {
                 .map(|(method, name)| (method.parse().unwrap_or_default(), name.clone()))
                 .collect();
             load_test.run_reuse_connections = Some(record.config.reuse_connections);
+            load_test.run_error_rule = Some(record.config.error_rule);
             load_test.run_duration_secs = Some(record.config.duration_secs);
             load_test.run_thresholds = record.thresholds.clone();
             load_test.run_vus = Some(record.config.vus);
