@@ -552,18 +552,17 @@ impl AppView {
                 let _ = weak.update(cx, |view, cx| view.rename_environment(old, new, cx));
             })
         };
+        // The subscription belongs to the window, not to the view: `submit` updates the view,
+        // which a view's own subscription could not do again (gpui panics on that double update).
         {
             let submit = submit.clone();
-            cx.subscribe_in(
-                &input,
-                window,
-                move |_, _, event: &InputEvent, window, cx| {
+            window
+                .subscribe(&input, cx, move |_, event: &InputEvent, window, cx| {
                     if matches!(event, InputEvent::PressEnter { .. }) {
                         submit(window, cx);
                     }
-                },
-            )
-            .detach();
+                })
+                .detach();
         }
         let dialog_input = input.clone();
         window.open_dialog(cx, move |dialog, window, _| {
