@@ -24,6 +24,7 @@ use rust_i18n::t;
 
 use gpui::Hsla;
 use postino_core::log_safe::is_sensitive_header;
+use postino_core::secrets::{SecretField, literal_secrets};
 use postino_core::{ApiKeyLocation, Auth, Body, KeyValue, Method, Request, variable_spans};
 
 use crate::actions::{RedoRequestEdit, UndoRequestEdit};
@@ -1235,6 +1236,45 @@ impl AppView {
     /// Renders the Auth tab, centered: the auth type selector, then a labeled field per value of
     /// the selected type (and where an API key goes), and a warning when a header or param
     /// written by hand is sent instead.
+    /// The notice under a secret field of the Auth tab whose value is written as is (#324): the
+    /// secret goes with the folder to a repository. It never blocks sending; "Move to a variable"
+    /// opens `views/move_secret.rs`.
+    fn written_secret_notice(
+        &self,
+        tab_id: &str,
+        request: &Request,
+        field: AuthField,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
+        let secret_field = match field {
+            AuthField::Token => SecretField::BearerToken,
+            AuthField::Password => SecretField::BasicPassword,
+            AuthField::KeyValue => SecretField::ApiKeyValue,
+            _ => return None,
+        };
+        let secret = literal_secrets(request)
+            .into_iter()
+            .find(|secret| secret.field == secret_field)?;
+        let text = match secret_field {
+            SecretField::BasicPassword => t!("request.move_secret.notice_password"),
+            SecretField::ApiKeyValue => t!("request.move_secret.notice_api_key"),
+            _ => t!("request.move_secret.notice_token"),
+        };
+        let weak = cx.weak_entity();
+        let tab_id = tab_id.to_string();
+        Some(
+            InlineMessage::new(InlineMessageKind::Warning, text.into_owned())
+                .action(t!("request.move_secret.action"), move |window, cx| {
+                    let value = secret.value.clone();
+                    let tab_id = tab_id.clone();
+                    let _ = weak.update(cx, |view, cx| {
+                        view.open_move_secret_dialog(tab_id, secret_field, value, window, cx);
+                    });
+                })
+                .into_any_element(),
+        )
+    }
+
     fn render_auth_tab(&self, tab_id: &str, request: &Request, cx: &Context<Self>) -> AnyElement {
         let weak = cx.weak_entity();
         let palette = cx.palette();
@@ -1326,6 +1366,9 @@ impl AppView {
                 });
             }
             content = content.child(row(field.label(), value.into_any_element()));
+            if let Some(notice) = self.written_secret_notice(tab_id, request, *field, cx) {
+                content = content.child(row(String::new(), notice));
+            }
         }
         if let Auth::ApiKey { location, .. } = &request.auth {
             let mut selector = SegmentedControl::new("auth-api-key-location");

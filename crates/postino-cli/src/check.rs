@@ -1,8 +1,13 @@
 //! `postino check`: reads every `.postino` request, every environment and the project file of
 //! the workspace, and reports those that cannot be read. Nothing is sent. For CI.
+//!
+//! It also warns about the secrets written as is in a request
+//! (`postino_core::secrets::literal_secrets`, #324). A warning does not change the exit code,
+//! unless `--strict` is given.
 
 use std::io::Write;
 
+use postino_core::secrets::{SecretField, literal_secrets};
 use postino_workspace::Workspace;
 use serde_json::json;
 
@@ -21,6 +26,32 @@ pub struct Problem {
     pub error: String,
 }
 
+/// A secret written in a request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warning {
+    /// The workspace relative path.
+    pub file: String,
+    /// The 1-based line the secret is on, when it is found in the file's text.
+    pub line: Option<usize>,
+    /// Which secret.
+    pub field: SecretField,
+}
+
+impl Warning {
+    /// `bearer token written in the file`.
+    fn message(&self) -> String {
+        format!("{} written in the file", self.field.describe())
+    }
+
+    /// `file:line`, or the file alone.
+    fn location(&self) -> String {
+        match self.line {
+            Some(line) => format!("{}:{line}", self.file),
+            None => self.file.clone(),
+        }
+    }
+}
+
 /// What `check` read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Checked {
@@ -30,6 +61,8 @@ pub struct Checked {
     pub environments: usize,
     /// The files that could not be read.
     pub problems: Vec<Problem>,
+    /// The secrets written in requests.
+    pub warnings: Vec<Warning>,
 }
 
 /// Reads every file of `workspace`.
@@ -37,11 +70,29 @@ pub fn check(workspace: &Workspace) -> Checked {
     let mut checked = Checked::default();
     for entry in requests(workspace.tree()) {
         checked.requests += 1;
-        if let Err(error) = workspace.load_request(&entry.id) {
-            checked.problems.push(Problem {
+        match workspace.load_request(&entry.id) {
+            Ok(request) => {
+                let secrets = literal_secrets(&request);
+                if secrets.is_empty() {
+                    continue;
+                }
+                let text =
+                    std::fs::read_to_string(workspace.root().join(&entry.id)).unwrap_or_default();
+                for secret in secrets {
+                    checked.warnings.push(Warning {
+                        file: entry.id.clone(),
+                        line: text
+                            .lines()
+                            .position(|line| line.contains(&secret.value))
+                            .map(|index| index + 1),
+                        field: secret.field,
+                    });
+                }
+            }
+            Err(error) => checked.problems.push(Problem {
                 file: entry.id.clone(),
                 error: error.to_string(),
-            });
+            }),
         }
     }
     match workspace.list_environments() {
@@ -81,6 +132,23 @@ fn human(checked: &Checked, style: Style) -> String {
             problem.error
         ));
     }
+    for (index, warning) in checked.warnings.iter().enumerate() {
+        out.push_str(&format!(
+            " {} {}  {}\n",
+            style.yellow("!"),
+            warning.location(),
+            warning.message()
+        ));
+        if index == 0 {
+            let variable = warning.field.default_variable();
+            out.push_str(&format!(
+                "     {}\n",
+                style.dim(&format!(
+                    "use a variable, such as {variable} = {{{{{variable}}}}} in a .local.env"
+                ))
+            ));
+        }
+    }
     let plural = |count: usize, one: &str, many: &str| {
         if count == 1 {
             format!("1 {one}")
@@ -93,11 +161,23 @@ fn human(checked: &Checked, style: Style) -> String {
         plural(checked.requests, "request", "requests"),
         plural(checked.environments, "environment", "environments")
     );
-    if checked.problems.is_empty() {
-        out.push_str(&format!(" {} {what}, all valid\n", style.green("✓")));
-    } else {
-        let problems = plural(checked.problems.len(), "problem", "problems");
-        out.push_str(&format!("\n {what} checked, {}\n", style.red(&problems)));
+    let warnings = plural(checked.warnings.len(), "warning", "warnings");
+    match (checked.problems.is_empty(), checked.warnings.is_empty()) {
+        (true, true) => out.push_str(&format!(" {} {what}, all valid\n", style.green("✓"))),
+        (true, false) => out.push_str(&format!(
+            "\n {} {what}, all valid, {}\n",
+            style.green("✓"),
+            style.yellow(&warnings)
+        )),
+        (false, _) => {
+            let problems = plural(checked.problems.len(), "problem", "problems");
+            let mut line = format!("\n {what} checked, {}", style.red(&problems));
+            if !checked.warnings.is_empty() {
+                line.push_str(&format!(", {}", style.yellow(&warnings)));
+            }
+            out.push_str(&line);
+            out.push('\n');
+        }
     }
     out
 }
@@ -111,12 +191,25 @@ fn json_lines(checked: &Checked) -> String {
         );
         out.push('\n');
     }
+    for warning in &checked.warnings {
+        out.push_str(
+            &json!({
+                "type": "warning",
+                "file": warning.file,
+                "line": warning.line,
+                "warning": warning.message(),
+            })
+            .to_string(),
+        );
+        out.push('\n');
+    }
     out.push_str(
         &json!({
             "type": "summary",
             "requests": checked.requests,
             "environments": checked.environments,
             "problems": checked.problems.len(),
+            "warnings": checked.warnings.len(),
         })
         .to_string(),
     );
@@ -153,10 +246,12 @@ fn execute(args: &CheckArgs) -> Result<u8, CliError> {
         _ => human(&checked, Style::stdout(args.common.no_color)),
     };
     let _ = std::io::stdout().lock().write_all(text.as_bytes());
-    Ok(if checked.problems.is_empty() {
-        exit::SUCCESS
-    } else {
+    Ok(if !checked.problems.is_empty() {
         exit::FILE
+    } else if args.strict && !checked.warnings.is_empty() {
+        exit::FAILED
+    } else {
+        exit::SUCCESS
     })
 }
 
@@ -192,11 +287,49 @@ mod tests {
     }
 
     #[test]
+    fn a_token_written_in_a_request_is_a_warning_with_its_line() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("environments")).expect("envs");
+        std::fs::write(
+            root.join("me.postino"),
+            "GET https://api/me\n\n::: auth bearer\ntoken = eyJhbGci\n",
+        )
+        .expect("request");
+        std::fs::write(
+            root.join("safe.postino"),
+            "GET https://api/me\n\n::: auth bearer\ntoken = {{token}}\n",
+        )
+        .expect("request");
+        let workspace = Workspace::open(root).expect("workspace");
+
+        let checked = check(&workspace);
+        assert!(checked.problems.is_empty());
+        assert_eq!(
+            checked.warnings,
+            [Warning {
+                file: "me.postino".to_string(),
+                line: Some(4),
+                field: SecretField::BearerToken,
+            }]
+        );
+        let text = human(&checked, Style::PLAIN);
+        assert!(
+            text.contains(" ! me.postino:4  bearer token written in the file\n"),
+            "{text}"
+        );
+        assert!(text.contains("token = {{token}} in a .local.env"), "{text}");
+        assert!(text.ends_with("all valid, 1 warning\n"), "{text}");
+        assert!(json_lines(&checked).contains(r#""type":"warning""#));
+    }
+
+    #[test]
     fn a_clean_workspace_says_so() {
         let checked = Checked {
             requests: 1,
             environments: 0,
             problems: Vec::new(),
+            warnings: Vec::new(),
         };
         assert_eq!(
             human(&checked, Style::PLAIN),

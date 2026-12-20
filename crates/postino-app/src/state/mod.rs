@@ -29,6 +29,7 @@ pub mod load_report;
 pub mod load_results;
 pub mod load_test;
 pub mod locale;
+pub mod move_secret;
 pub mod navigation;
 pub mod new_workspace;
 pub mod oauth;

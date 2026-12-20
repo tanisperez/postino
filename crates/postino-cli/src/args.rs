@@ -197,6 +197,9 @@ pub struct CheckArgs {
     /// The output format: human or json.
     #[arg(long, value_enum, default_value_t = OutputFormat::Human)]
     pub output: OutputFormat,
+    /// Fail on warnings too, such as a token written in a request.
+    #[arg(long)]
+    pub strict: bool,
     #[command(flatten)]
     pub common: CommonArgs,
 }

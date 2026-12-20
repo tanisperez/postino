@@ -185,6 +185,81 @@ _version: 2
   es: "Parámetro de consulta"
   gl: "Parámetro de consulta"
   it: "Parametro di query"
+"request.move_secret.notice_token":
+  en: "The token is written in the request. If the folder goes to a repository, the token goes with it."
+  es: "El token está escrito en la petición. Si la carpeta va a un repositorio, el token va con ella."
+  gl: "O token está escrito na petición. Se o cartafol vai a un repositorio, o token vai con el."
+  it: "Il token è scritto nella richiesta. Se la cartella finisce in un repository, il token va con lei."
+"request.move_secret.notice_password":
+  en: "The password is written in the request. If the folder goes to a repository, the password goes with it."
+  es: "La contraseña está escrita en la petición. Si la carpeta va a un repositorio, la contraseña va con ella."
+  gl: "O contrasinal está escrito na petición. Se o cartafol vai a un repositorio, o contrasinal vai con el."
+  it: "La password è scritta nella richiesta. Se la cartella finisce in un repository, la password va con lei."
+"request.move_secret.notice_api_key":
+  en: "The API key is written in the request. If the folder goes to a repository, the key goes with it."
+  es: "La clave de API está escrita en la petición. Si la carpeta va a un repositorio, la clave va con ella."
+  gl: "A clave de API está escrita na petición. Se o cartafol vai a un repositorio, a clave vai con el."
+  it: "La chiave API è scritta nella richiesta. Se la cartella finisce in un repository, la chiave va con lei."
+"request.move_secret.action":
+  en: "Move to a variable"
+  es: "Mover a una variable"
+  gl: "Mover a unha variable"
+  it: "Sposta in una variabile"
+"request.move_secret.title_token":
+  en: "Move the token to a variable"
+  es: "Mover el token a una variable"
+  gl: "Mover o token a unha variable"
+  it: "Sposta il token in una variabile"
+"request.move_secret.title_password":
+  en: "Move the password to a variable"
+  es: "Mover la contraseña a una variable"
+  gl: "Mover o contrasinal a unha variable"
+  it: "Sposta la password in una variabile"
+"request.move_secret.title_api_key":
+  en: "Move the API key to a variable"
+  es: "Mover la clave de API a una variable"
+  gl: "Mover a clave de API a unha variable"
+  it: "Sposta la chiave API in una variabile"
+"request.move_secret.name":
+  en: "Name"
+  es: "Nombre"
+  gl: "Nome"
+  it: "Nome"
+"request.move_secret.saved_in":
+  en: "Saved in"
+  es: "Se guarda en"
+  gl: "Gárdase en"
+  it: "Salvata in"
+"request.move_secret.choose_environment":
+  en: "Choose an environment"
+  es: "Elige un entorno"
+  gl: "Escolle un contorno"
+  it: "Scegli un ambiente"
+"request.move_secret.private":
+  en: "Private: Git ignores it and it never leaves this computer."
+  es: "Privado: Git lo ignora y nunca sale del equipo."
+  gl: "Privado: Git ignórao e nunca sae do equipo."
+  it: "Privato: Git lo ignora e non lascia mai questo computer."
+"request.move_secret.no_environments":
+  en: "The workspace has no environments yet: create one in Environments first."
+  es: "El espacio de trabajo aún no tiene entornos: crea uno antes en Entornos."
+  gl: "O espazo de traballo aínda non ten contornos: crea un antes en Contornos."
+  it: "Lo spazio di lavoro non ha ancora ambienti: creane uno prima in Ambienti."
+"request.move_secret.others.one":
+  en: "Also change the other request with the same value"
+  es: "Cambiar también la otra petición con el mismo valor"
+  gl: "Cambiar tamén a outra petición co mesmo valor"
+  it: "Cambia anche l'altra richiesta con lo stesso valore"
+"request.move_secret.others.other":
+  en: "Also change the other %{count} requests with the same value"
+  es: "Cambiar también las otras %{count} peticiones con el mismo valor"
+  gl: "Cambiar tamén as outras %{count} peticións co mesmo valor"
+  it: "Cambia anche le altre %{count} richieste con lo stesso valore"
+"request.move_secret.move":
+  en: "Move"
+  es: "Mover"
+  gl: "Mover"
+  it: "Sposta"
 "request.auth.header_wins":
   en: "The %{name} header of the Headers tab is sent instead."
   es: "Se envía en su lugar la cabecera %{name} de la pestaña Cabeceras."

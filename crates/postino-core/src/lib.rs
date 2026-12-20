@@ -17,6 +17,7 @@ mod method;
 mod oauth;
 mod request;
 mod response;
+pub mod secrets;
 
 pub use auth::{ApiKeyLocation, Auth};
 pub use body::{Body, MultipartValue, multipart_value};

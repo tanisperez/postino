@@ -129,7 +129,15 @@ $ postino run                        # the whole workspace
 $ postino check
  ✓ 164 requests and 2 environments, all valid
 ```
-<p>Reads every <code>.postino</code> file, every environment (with its <code>.local.env</code>) and <code>.postino/project.toml</code>, and prints the ones that cannot be read with the reason. Nothing is sent. It exits with code 4 when there is a problem. <code>--output json</code> prints one line per problem and a last line with the totals.</p>
+<p>Reads every <code>.postino</code> file, every environment (with its <code>.local.env</code>) and <code>.postino/project.toml</code>, and prints the ones that cannot be read with the reason. Nothing is sent. It exits with code 4 when there is a problem. <code>--output json</code> prints one line per problem and per warning, and a last line with the totals.</p>
+<p>It also warns about the secrets written as is in a request, without any <code>{{ }}</code>: a bearer token, a Basic password, an API key value or an <code>Authorization</code> header. If the folder goes to a repository, they go with it; a variable in a <code>.local.env</code> does not, see <a href="requests.html#authentication">Authentication</a>. A warning does not change the exit code. <code>--strict</code> makes the command exit with code 1 when there is one, for CI.</p>
+```shell
+$ postino check
+ ! auth/me.postino:4  bearer token written in the file
+     use a variable, such as token = {{token}} in a .local.env
+
+ ✓ 164 requests and 2 environments, all valid, 1 warning
+```
 
 <h3 id="load">load</h3>
 ```shell
@@ -329,7 +337,7 @@ $ postino get https://api.example.com/users -v
     <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
     <tbody>
         <tr><td><code>0</code></td><td>Everything passed.</td></tr>
-        <tr><td><code>1</code></td><td>A <code>test()</code> failed, a script threw, or an OAuth token could not be obtained. For <code>load</code>: a <code>--fail-if</code> condition held, <code>--stop-on-error</code> ended the run, or no request completed.</td></tr>
+        <tr><td><code>1</code></td><td>A <code>test()</code> failed, a script threw, or an OAuth token could not be obtained. For <code>load</code>: a <code>--fail-if</code> condition held, <code>--stop-on-error</code> ended the run, or no request completed. For <code>check --strict</code>: a warning.</td></tr>
         <tr><td><code>2</code></td><td>The command line is wrong: an unknown option, a missing argument, a bad value.</td></tr>
         <tr><td><code>3</code></td><td>A network or TLS failure: nothing came back, the request timed out, or the body was larger than the limit.</td></tr>
         <tr><td><code>4</code></td><td>A file problem: a <code>.postino</code> or <code>.env</code> file that cannot be read, an unknown environment, a path that does not exist or is outside the workspace.</td></tr>
