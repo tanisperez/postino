@@ -175,7 +175,15 @@ impl AppView {
             .state
             .workspace
             .as_ref()
-            .map(|workspace| postino_load::history::next_number(workspace.root()))
+            .map(|workspace| {
+                // Reserved now, so a run started meanwhile (another tab, a `postino load` in a
+                // terminal) never saves under the same number.
+                let root = workspace.root();
+                postino_load::history::reserve_number(root).unwrap_or_else(|error| {
+                    log::warn!("could not reserve a load test run number: {error}");
+                    postino_load::history::next_number(root)
+                })
+            })
             .unwrap_or(1);
 
         self.edit_load_test(&tab_id, cx, |load_test| {
@@ -395,7 +403,7 @@ impl AppView {
 
         // Defaults "Compare with" to the latest *other* run of the same target, not simply
         // `run_number - 1`: run numbers are shared across every target in the workspace
-        // (`postino_load::history::next_number`), so the previous sequential number might belong to
+        // (`postino_load::history::reserve_number`), so the previous sequential number might belong to
         // a different target entirely.
         let previous = self
             .state

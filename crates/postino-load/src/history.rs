@@ -209,8 +209,14 @@ fn samples_path(root: &Path, number: u32) -> PathBuf {
 /// The header line of a sample log file.
 const SAMPLES_HEADER: &str = "elapsed_ms,vu,target,status,latency_us,size,error,url";
 
+/// The path of the empty file that holds `number` while its run is going (see [`reserve_number`]).
+fn reservation_path(root: &Path, number: u32) -> PathBuf {
+    root.join(RUNS_DIR).join(format!("{number:04}.reserved"))
+}
+
 /// Saves `record` to `<root>/.postino/runs/<NNNN>.json`, creating the folder if it does not
-/// exist yet. Overwrites any existing file for the same run number.
+/// exist yet, then drops the run's reservation. Overwrites any existing file for the same run
+/// number.
 pub fn save(root: &Path, record: &RunRecord) -> Result<(), HistoryError> {
     let dir = root.join(RUNS_DIR);
     fs::create_dir_all(&dir).map_err(|source| HistoryError::Io { path: dir, source })?;
@@ -220,7 +226,37 @@ pub fn save(root: &Path, record: &RunRecord) -> Result<(), HistoryError> {
         path: path.clone(),
         source,
     })?;
-    fs::write(&path, json).map_err(|source| HistoryError::Io { path, source })
+    fs::write(&path, json).map_err(|source| HistoryError::Io { path, source })?;
+    // The run file now holds the number: a reservation left behind would only waste the next one.
+    let _ = fs::remove_file(reservation_path(root, record.number));
+    Ok(())
+}
+
+/// Takes the next run number under `<root>/.postino/runs/` for a run that starts now, so runs
+/// going at the same time, in the app or in other `postino load` processes, never share one.
+///
+/// [`next_number`] alone is not enough: a run only writes its file when it ends, so every run
+/// started before that would get the same number and overwrite the others. The number is held by
+/// an empty `<NNNN>.reserved` file, created only if no other process created it first, which
+/// [`next_number`] counts and [`save`] removes. A run that never saves (stopped by a crash or a
+/// setup error) leaves its reservation, which only skips that number.
+pub fn reserve_number(root: &Path) -> Result<u32, HistoryError> {
+    let dir = root.join(RUNS_DIR);
+    fs::create_dir_all(&dir).map_err(|source| HistoryError::Io { path: dir, source })?;
+    loop {
+        let number = next_number(root);
+        let path = reservation_path(root, number);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(_) => return Ok(number),
+            // Another run took it between the two calls: try the next one.
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(source) => return Err(HistoryError::Io { path, source }),
+        }
+    }
 }
 
 /// Loads the run numbered `number` from `<root>/.postino/runs/`.
@@ -414,8 +450,8 @@ pub fn list(root: &Path) -> Vec<RunRecordHeader> {
 /// run file's number, or `1` if the folder does not exist or has none.
 ///
 /// Based only on file names, not their content, so a corrupt file still reserves its number and
-/// is never silently overwritten by [`save`]. A sample log (`NNNN.samples.csv.gz`) reserves its
-/// number too.
+/// is never silently overwritten by [`save`]. A sample log (`NNNN.samples.csv.gz`) and a
+/// reservation (`NNNN.reserved`, see [`reserve_number`]) hold their number too.
 #[must_use]
 pub fn next_number(root: &Path) -> u32 {
     let dir = root.join(RUNS_DIR);
@@ -512,6 +548,41 @@ mod tests {
                 limit: 50.0,
             }],
         }
+    }
+
+    #[test]
+    fn reserved_numbers_are_never_shared() {
+        let dir = tempdir().expect("temp dir");
+        assert_eq!(reserve_number(dir.path()).expect("reserve"), 1);
+        assert_eq!(reserve_number(dir.path()).expect("reserve"), 2);
+        // Saving run 1 drops its reservation and keeps the number taken.
+        save(dir.path(), &sample_record(1)).expect("save");
+        assert!(!reservation_path(dir.path(), 1).exists());
+        assert!(reservation_path(dir.path(), 2).exists());
+        assert_eq!(reserve_number(dir.path()).expect("reserve"), 3);
+    }
+
+    #[test]
+    fn runs_started_at_once_get_different_numbers() {
+        let dir = tempdir().expect("temp dir");
+        let root = dir.path().to_path_buf();
+        let threads: Vec<_> = (0..10)
+            .map(|_| {
+                let root = root.clone();
+                std::thread::spawn(move || {
+                    let number = reserve_number(&root).expect("reserve");
+                    save(&root, &sample_record(number)).expect("save");
+                    number
+                })
+            })
+            .collect();
+        let mut numbers: Vec<u32> = threads
+            .into_iter()
+            .map(|thread| thread.join().expect("thread"))
+            .collect();
+        numbers.sort_unstable();
+        assert_eq!(numbers, (1..=10).collect::<Vec<_>>());
+        assert_eq!(list(dir.path()).len(), 10);
     }
 
     #[test]

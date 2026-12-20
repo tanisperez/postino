@@ -193,7 +193,14 @@ pub(crate) fn execute(args: &LoadArgs, hooks: &dyn AppHooks) -> Result<u8, CliEr
         }
     }
 
-    let number = history::next_number(&root);
+    // Reserved now, not when the run is saved: runs started at the same time (several
+    // `postino load` at once) would otherwise all save under the same number.
+    let number = if args.no_save {
+        history::next_number(&root)
+    } else {
+        history::reserve_number(&root)
+            .map_err(|error| CliError::file(format!("could not reserve a run number: {error}")))?
+    };
     let config = LoadConfig {
         targets,
         vus: args.vus,
