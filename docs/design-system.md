@@ -250,9 +250,9 @@ cards (`RADIUS_LG`), 10 modals too (`RADIUS_MODAL`). gpui-kit's own widgets get 
 1. **Title bar** (`surface`, bottom border): the app logo (18 px, `views/logo.rs`, the icon of `packaging/icons/postino.svg`),
    "Postino" (600), 1x16 separator, workspace switcher (folder icon, folder name, chevron),
    centered 360 px search trigger ("Search requests and actions", `Ctrl K` hint; `raised` with a
-   `border` border and `fg_subtle` text; on hover an `accent` border with a soft `accent` glow, two
-   centered shadows at 0.55 alpha and 5 px blur and at 0.35 alpha and 15 px blur, `fg_muted` text
-   and a `border_strong` hint; the focused input look while pressed: `accent` border and a 3 px
+   `border_strong` border and hint, as ted's, and `fg_subtle` text; on hover an `accent` border with
+   a soft `accent` glow in the color theme's accent, two centered shadows at 0.55 alpha and 5 px
+   blur and at 0.35 alpha and 15 px blur, and `fg_muted` text; the focused input look while pressed: `accent` border and a 3 px
    `accent_subtle` ring. It is the only element with a glow), environment
    pill (dot, name, chevron, on `raised` with border), "Import" ghost button, settings gear,
    window controls. On Linux the app draws its own chrome (client decorations).

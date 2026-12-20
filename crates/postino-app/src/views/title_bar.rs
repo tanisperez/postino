@@ -328,9 +328,10 @@ fn render_logo() -> impl IntoElement {
 /// The `group` name of the search trigger, so its key hint follows the trigger's hover.
 const SEARCH_TRIGGER_GROUP: &str = "title-bar-search-trigger";
 
-/// The centered search trigger: opens the command palette (`views/command_palette.rs`). Hovered,
-/// it takes an `accent` border with a soft `accent` glow around it, and its text and key hint step
-/// up one token (`fg_muted`, `border_strong`); pressed, it takes the focused input look of the URL
+/// The centered search trigger: opens the command palette (`views/command_palette.rs`). Its
+/// border and its key hint's are `border_strong`, as ted's. Hovered, it takes an `accent` border
+/// with a soft `accent` glow around it, both from the color theme, and its text steps up to
+/// `fg_muted`; pressed, it takes the focused input look of the URL
 /// bar (`accent` border and a 3 px `accent_subtle` ring), since releasing it focuses the palette's
 /// search field.
 fn render_search_trigger(
@@ -354,7 +355,7 @@ fn render_search_trigger(
         .rounded(px(RADIUS_MD - 1.0))
         .bg(palette.raised)
         .border_1()
-        .border_color(palette.border)
+        .border_color(border_strong)
         .text_color(palette.fg_subtle)
         .hover(move |style| {
             style
@@ -374,10 +375,7 @@ fn render_search_trigger(
                 .font_family(mono_font)
                 .text_size(px(11.0))
                 .border_1()
-                .border_color(palette.border)
-                .group_hover(SEARCH_TRIGGER_GROUP, move |style| {
-                    style.border_color(border_strong)
-                })
+                .border_color(border_strong)
                 .rounded(px(4.0))
                 .px(px(4.0))
                 .child(modifier_hint('K')),
