@@ -15,21 +15,31 @@ _version: 2
   es: "Recientes"
   gl: "Recentes"
   it: "Recenti"
-"shell.title_bar.open_label":
-  en: "Open"
-  es: "Abierto"
-  gl: "Aberto"
-  it: "Aperto"
-"shell.title_bar.remove_recent":
-  en: "Remove from history"
-  es: "Quitar del historial"
-  gl: "Quitar do historial"
-  it: "Rimuovi dalla cronologia"
-"shell.title_bar.no_other_recent":
-  en: "No other recent workspaces."
-  es: "No hay otros espacios de trabajo recientes."
-  gl: "Non hai outros espazos de traballo recentes."
-  it: "Nessun altro spazio di lavoro recente."
+"shell.title_bar.location":
+  en: "Workspace"
+  es: "Espacio de trabajo"
+  gl: "Espazo de traballo"
+  it: "Spazio di lavoro"
+"shell.title_bar.filter_placeholder":
+  en: "Search recent workspaces"
+  es: "Buscar espacios de trabajo recientes"
+  gl: "Buscar espazos de traballo recentes"
+  it: "Cerca spazi di lavoro recenti"
+"shell.title_bar.copy_path":
+  en: "Copy path"
+  es: "Copiar ruta"
+  gl: "Copiar ruta"
+  it: "Copia percorso"
+"shell.title_bar.reveal":
+  en: "Show in file manager"
+  es: "Mostrar en el gestor de archivos"
+  gl: "Mostrar no xestor de ficheiros"
+  it: "Mostra nel gestore file"
+"shell.title_bar.switch_workspace":
+  en: "Switch workspace"
+  es: "Cambiar de espacio de trabajo"
+  gl: "Cambiar de espazo de traballo"
+  it: "Cambia spazio di lavoro"
 "shell.status_bar.unsaved":
   en: "Unsaved changes"
   es: "Cambios sin guardar"

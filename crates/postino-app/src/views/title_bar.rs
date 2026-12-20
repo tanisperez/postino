@@ -5,22 +5,25 @@
 //! (`views/command_palette.rs`); the settings gear opens Settings (`views/settings.rs`).
 
 use std::path::Path;
-use telaio_ui::components::OpenOnClickExt as _;
 
 use gpui_kit::assets::IconName as Lucide;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::popover::{Popover, PopoverState};
-use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::*;
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use rust_i18n::t;
 
+use crate::actions::OpenSwitcher;
 use crate::state;
 use crate::theme::Palette;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{ENV_PILL_HEIGHT, RADIUS_MD, SEARCH_TRIGGER_WIDTH, TITLE_BAR_HEIGHT};
-use crate::views::components::{NeutralButtonExt, SectionLabel};
+use crate::views::components::NeutralButtonExt;
+use telaio_ui::components::workspace_switcher::shown_path;
+use telaio_ui::components::{
+    SwitcherAction, SwitcherEvent, SwitcherGroup, SwitcherLocation, WorkspaceSwitcher,
+    WorkspaceSwitcherState, copy_path, reveal_path,
+};
 
 use super::root::AppView;
 use super::{new_workspace, sidebar};
@@ -45,11 +48,7 @@ impl AppView {
                 .child(render_logo())
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("Postino"))
                 .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(palette.border))
-                .child(no_drag(self.render_workspace_switcher(
-                    weak.clone(),
-                    &palette,
-                    cx,
-                )))
+                .child(no_drag(self.render_workspace_switcher(&palette, cx)))
                 .child(div().flex_1())
                 .child(no_drag(self.render_env_picker(weak.clone(), cx)))
                 .child(no_drag(render_settings_gear(weak.clone(), &palette))),
@@ -81,15 +80,12 @@ impl AppView {
     }
 
     /// Renders the workspace switcher: the folder icon, the open workspace's folder name (or a
-    /// placeholder), a chevron, and its popover (design 1b of "Console & Workspace History",
-    /// #193). The popover is rebuilt from [`Self::recent_workspaces`] on every render, so a
-    /// workspace removed with its X disappears while the popover stays open.
-    fn render_workspace_switcher(
-        &self,
-        weak: WeakEntity<Self>,
-        palette: &Palette,
-        cx: &App,
-    ) -> AnyElement {
+    /// placeholder), a chevron, and telaio's switcher popover, the same as ted's (a filter, the
+    /// open workspace with Copy path and Show in file manager, the recent workspaces, then Open
+    /// folder and New workspace). Its data follows the view on every render, so a workspace
+    /// removed with its X disappears while it stays open; telaio repaints only when it changed.
+    fn render_workspace_switcher(&self, palette: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        self.sync_workspace_switcher(cx);
         let label = self
             .state
             .workspace
@@ -97,6 +93,14 @@ impl AppView {
             .and_then(|workspace| workspace.root().file_name())
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| t!("shell.title_bar.no_workspace").into_owned());
+        // The name and the whole path (with `~` for the home folder), and the shortcut.
+        let tooltip = match &self.workspace_path {
+            Some(path) => {
+                let home = dirs::home_dir();
+                format!("{label}\n{}", shown_path(path, true, home.as_deref()))
+            }
+            None => label.clone(),
+        };
 
         let trigger = Button::new("workspace-switcher")
             .neutral_ghost(cx, palette.fg_muted)
@@ -106,14 +110,91 @@ impl AppView {
             .text_color(palette.fg_muted)
             .icon(Icon::new(IconName::Folder).small())
             .label(label)
-            .dropdown_caret(true);
-
-        Popover::new("workspace-switcher-popover")
-            .w(px(WORKSPACE_MENU_WIDTH))
-            .p(px(6.0))
-            .trigger(trigger.open_on_click())
-            .content(move |_, _, cx| render_workspace_menu(weak.clone(), cx))
+            .dropdown_caret(true)
+            .tooltip_with_action(tooltip, &OpenSwitcher, None);
+        WorkspaceSwitcher::new("workspace-switcher-popover", &self.workspace_switcher)
+            .trigger(trigger)
             .into_any_element()
+    }
+
+    /// Gives the switcher the open workspace, the recent ones and the labels in the current
+    /// language.
+    fn sync_workspace_switcher(&self, cx: &mut App) {
+        let current = self.workspace_path.clone();
+        let location = current.clone().map(|path| SwitcherLocation {
+            heading: t!("shell.title_bar.location").into_owned().into(),
+            path,
+            actions: vec![
+                SwitcherAction::new(
+                    COPY_PATH,
+                    Lucide::Copy,
+                    t!("shell.title_bar.copy_path").into_owned(),
+                    "",
+                ),
+                SwitcherAction::new(
+                    REVEAL,
+                    Lucide::FolderSearch,
+                    t!("shell.title_bar.reveal").into_owned(),
+                    "",
+                ),
+            ],
+        });
+        let groups = vec![SwitcherGroup::folders(
+            t!("shell.title_bar.recent").into_owned(),
+            self.recent_workspaces.clone(),
+        )];
+        let footer = vec![
+            SwitcherAction::new(
+                OPEN_FOLDER,
+                Lucide::FolderOpen,
+                t!("common.open_folder").into_owned(),
+                modifier_hint('O'),
+            ),
+            SwitcherAction::new(
+                NEW_WORKSPACE,
+                Lucide::FolderPlus,
+                t!("common.new_workspace").into_owned(),
+                "",
+            ),
+        ];
+        self.workspace_switcher.update(cx, |switcher, cx| {
+            switcher.set_placeholder(t!("shell.title_bar.filter_placeholder").into_owned());
+            switcher.set_current(current, cx);
+            switcher.set_location(location, cx);
+            switcher.set_groups(groups, cx);
+            switcher.set_footer(footer, cx);
+        });
+    }
+
+    /// What the switcher asks for: open a recent workspace, forget one, or one of its actions.
+    pub(crate) fn workspace_switcher_event(
+        &mut self,
+        _: &Entity<WorkspaceSwitcherState>,
+        event: &SwitcherEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            SwitcherEvent::Open(path) => self.open_workspace_at(path, window, cx),
+            SwitcherEvent::Forget(path) => self.forget_recent_workspace(path, cx),
+            SwitcherEvent::Action(id) => match id.as_ref() {
+                OPEN_FOLDER => sidebar::pick_workspace_folder(cx.weak_entity(), window, cx),
+                NEW_WORKSPACE => {
+                    new_workspace::open_new_workspace_dialog(cx.weak_entity(), window, cx)
+                }
+                COPY_PATH => {
+                    if let Some(path) = &self.workspace_path {
+                        copy_path(path.display().to_string(), window, cx);
+                    }
+                }
+                REVEAL => {
+                    if let Some(path) = &self.workspace_path {
+                        reveal_path(path, true, cx);
+                    }
+                }
+                _ => {}
+            },
+        }
     }
 
     /// Removes `path` from the recent workspace list, never from disk, and refreshes the list
@@ -126,191 +207,11 @@ impl AppView {
     }
 }
 
-/// Width of the workspace switcher's popover.
-const WORKSPACE_MENU_WIDTH: f32 = 400.0;
-/// Height of a recent workspace row: its name over its path.
-const WORKSPACE_ROW_HEIGHT: f32 = 44.0;
-/// Side of the X that removes a workspace from the recent list.
-const WORKSPACE_FORGET_SIZE: f32 = 28.0;
-/// Height of the "Open folder" and "New workspace" rows.
-const WORKSPACE_ACTION_ROW_HEIGHT: f32 = 30.0;
-
-/// The switcher popover's content: the "Recent" rows, then "Open folder..." and "New
-/// workspace...". Reads the recent list from the app view, which `open_workspace_at` and
-/// `forget_recent_workspace` keep up to date, so no file is read here.
-fn render_workspace_menu(weak: WeakEntity<AppView>, cx: &mut Context<PopoverState>) -> Div {
-    let palette = cx.palette();
-    let mono_font = cx.theme().mono_font_family.clone();
-    let (recent, current_path) = match weak.upgrade() {
-        Some(view) => {
-            let view = view.read(cx);
-            (view.recent_workspaces.clone(), view.workspace_path.clone())
-        }
-        None => (Vec::new(), None),
-    };
-    let home = dirs::home_dir();
-    let only_current = recent
-        .iter()
-        .all(|path| current_path.as_deref() == Some(path.as_path()));
-
-    let rows = recent.into_iter().enumerate().map(|(index, path)| {
-        let is_current = current_path.as_deref() == Some(path.as_path());
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
-        let shortened = state::format::shorten_path(&path, home.as_deref());
-        let open_weak = weak.clone();
-        let forget_weak = weak.clone();
-        let open_path = path.clone();
-
-        let trailing = if is_current {
-            div()
-                .flex_none()
-                .px_2()
-                .text_size(px(11.0))
-                .text_color(palette.fg_subtle)
-                .child(t!("shell.title_bar.open_label"))
-                .into_any_element()
-        } else {
-            let fg = palette.fg;
-            let hover = palette.hover;
-            let pressed = palette.pressed;
-            let tooltip = SharedString::from(t!("shell.title_bar.remove_recent").into_owned());
-            div()
-                .id(("workspace-forget", index))
-                .flex_none()
-                .size(px(WORKSPACE_FORGET_SIZE))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(RADIUS_MD - 2.0))
-                .cursor_pointer()
-                .text_color(palette.fg_subtle)
-                .hover(move |style| style.bg(hover).text_color(fg))
-                .active(move |style| style.bg(pressed).text_color(fg))
-                .child(Icon::new(IconName::Close).with_size(px(14.0)))
-                .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
-                .on_click(move |_, _, cx| {
-                    // The row under the button opens the workspace on click: keep it out.
-                    cx.stop_propagation();
-                    let _ =
-                        forget_weak.update(cx, |view, cx| view.forget_recent_workspace(&path, cx));
-                })
-                .into_any_element()
-        };
-
-        h_flex()
-            .id(("workspace-recent", index))
-            .h(px(WORKSPACE_ROW_HEIGHT))
-            .items_center()
-            .gap(px(10.0))
-            .pl_2()
-            .pr_1()
-            .rounded(px(RADIUS_MD - 2.0))
-            .cursor_pointer()
-            .when(is_current, |row| row.bg(palette.list_active))
-            .hover(|style| style.bg(palette.hover))
-            .active(|style| style.bg(palette.pressed))
-            .child(if is_current {
-                Icon::new(IconName::Check)
-                    .small()
-                    .text_color(palette.accent_text)
-            } else {
-                Icon::new(IconName::Folder)
-                    .small()
-                    .text_color(palette.fg_muted)
-            })
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(px(2.0))
-                    .child(div().truncate().text_color(palette.fg).child(name))
-                    .child(
-                        div()
-                            .truncate()
-                            .font_family(mono_font.clone())
-                            .text_size(px(11.0))
-                            .text_color(palette.fg_subtle)
-                            .child(shortened),
-                    ),
-            )
-            .child(trailing)
-            .on_click(cx.listener(move |popover, _, window, cx| {
-                popover.dismiss(window, cx);
-                if !is_current {
-                    let _ = open_weak.update(cx, |view, cx| {
-                        view.open_workspace_at(&open_path, window, cx)
-                    });
-                }
-            }))
-    });
-    let rows: Vec<_> = rows.collect();
-
-    let open_weak = weak.clone();
-    let new_weak = weak;
-    v_flex()
-        .text_sm()
-        .child(
-            div()
-                .px_2()
-                .pt(px(6.0))
-                .pb(px(4.0))
-                .child(SectionLabel::new(t!("shell.title_bar.recent"))),
-        )
-        .children(rows)
-        .when(only_current, |menu| {
-            menu.child(
-                div()
-                    .p_2()
-                    .text_size(px(12.0))
-                    .text_color(palette.fg_subtle)
-                    .child(t!("shell.title_bar.no_other_recent")),
-            )
-        })
-        .child(div().h(px(1.0)).my(px(6.0)).bg(palette.border))
-        .child(
-            action_row("workspace-open-folder", Lucide::FolderOpen, &palette)
-                .child(div().flex_1().child(t!("common.open_folder")))
-                .child(
-                    div()
-                        .font_family(mono_font)
-                        .text_size(px(11.0))
-                        .text_color(palette.fg_subtle)
-                        .child(modifier_hint('O')),
-                )
-                .on_click(cx.listener(move |popover, _, window, cx| {
-                    popover.dismiss(window, cx);
-                    sidebar::pick_workspace_folder(open_weak.clone(), window, cx);
-                })),
-        )
-        .child(
-            action_row("workspace-new", Lucide::FolderPlus, &palette)
-                .child(div().flex_1().child(t!("common.new_workspace")))
-                .on_click(cx.listener(move |popover, _, window, cx| {
-                    popover.dismiss(window, cx);
-                    new_workspace::open_new_workspace_dialog(new_weak.clone(), window, cx);
-                })),
-        )
-}
-
-/// A one-line row of the switcher popover with a leading icon, and the hover and pressed
-/// backgrounds.
-fn action_row(id: &'static str, icon: Lucide, palette: &Palette) -> Stateful<Div> {
-    h_flex()
-        .id(id)
-        .h(px(WORKSPACE_ACTION_ROW_HEIGHT))
-        .items_center()
-        .gap(px(10.0))
-        .px_2()
-        .rounded(px(RADIUS_MD - 2.0))
-        .cursor_pointer()
-        .text_color(palette.fg)
-        .hover(|style| style.bg(palette.hover))
-        .active(|style| style.bg(palette.pressed))
-        .child(Icon::new(icon).small().text_color(palette.fg_muted))
-}
+/// The ids of the switcher's actions.
+const COPY_PATH: &str = "copy-path";
+const REVEAL: &str = "reveal";
+const OPEN_FOLDER: &str = "open-folder";
+const NEW_WORKSPACE: &str = "new-workspace";
 
 /// Wraps an interactive title bar control so the mouse reaches it. `TitleBar` marks the whole bar
 /// as a window drag area, and on Windows gpui answers `WM_NCHITTEST` with `HTCAPTION` for any

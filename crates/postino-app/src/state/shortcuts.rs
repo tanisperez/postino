@@ -30,6 +30,7 @@ pub fn groups() -> Vec<ShortcutGroup> {
                 Shortcut::new(t!("shortcuts.action.palette"), &[modifier, "K"]),
                 Shortcut::new(t!("shortcuts.action.new_request"), &[modifier, "N"]),
                 Shortcut::new(t!("shortcuts.action.open_folder"), &[modifier, "O"]),
+                Shortcut::new(t!("shell.title_bar.switch_workspace"), &[modifier, "P"]),
                 Shortcut::new(
                     t!("shortcuts.action.import_openapi"),
                     &[modifier, "Shift", "O"],

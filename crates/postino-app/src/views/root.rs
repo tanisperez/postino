@@ -28,11 +28,12 @@ use postino_workspace::{Workspace, WorkspaceError};
 
 use crate::actions::{
     CloseActiveTab, DeleteSelectedEntry, ImportOpenApi, MoveEnvironmentDown, MoveEnvironmentUp,
-    NewRequest, NextTab, OpenCommandPalette, OpenSettings, OpenShortcuts, OpenWorkspace,
-    PreviousTab, RenameSelectedEntry, SaveActiveTab, SelectEnvironment1, SelectEnvironment2,
-    SelectEnvironment3, SelectEnvironment4, SelectEnvironment5, SelectEnvironment6,
-    SelectEnvironment7, SelectEnvironment8, SelectEnvironment9, SelectNoEnvironment, SendActiveTab,
-    ToggleCollections, ToggleEnvironments, ToggleLoadTests, ToggleSourceControl,
+    NewRequest, NextTab, OpenCommandPalette, OpenSettings, OpenShortcuts, OpenSwitcher,
+    OpenWorkspace, PreviousTab, RenameSelectedEntry, SaveActiveTab, SelectEnvironment1,
+    SelectEnvironment2, SelectEnvironment3, SelectEnvironment4, SelectEnvironment5,
+    SelectEnvironment6, SelectEnvironment7, SelectEnvironment8, SelectEnvironment9,
+    SelectNoEnvironment, SendActiveTab, ToggleCollections, ToggleEnvironments, ToggleLoadTests,
+    ToggleSourceControl,
 };
 use crate::state::about::AboutInfo;
 use crate::state::debug_open::{self, DebugOpenTarget};
@@ -279,6 +280,9 @@ pub struct AppView {
     /// switcher. Read from the config file at startup and after opening a workspace
     /// ([`Self::open_workspace_at`]), so render never reads it.
     pub(crate) recent_workspaces: Vec<PathBuf>,
+    /// The title bar's workspace switcher, telaio's as in ted (`views/title_bar.rs`), also
+    /// opened with `Ctrl P` / `Cmd P`.
+    pub(crate) workspace_switcher: Entity<telaio_ui::components::WorkspaceSwitcherState>,
     /// The requests last opened in the open workspace, most recent first, read when it opens and
     /// updated on every open (`state::config::record_request`), for the launcher.
     pub(crate) recent_requests: Vec<state::config::RecentRequest>,
@@ -412,6 +416,11 @@ impl AppView {
         })
         .detach();
 
+        let workspace_switcher =
+            cx.new(|cx| telaio_ui::components::WorkspaceSwitcherState::new(window, cx));
+        cx.subscribe_in(&workspace_switcher, window, Self::workspace_switcher_event)
+            .detach();
+
         let send_options = SendOptions {
             invalid_certificates: settings.invalid_tls_certificates.to_http(),
             system_certificates: settings.system_certificates,
@@ -493,6 +502,7 @@ impl AppView {
             load_targets: state::load_panel::TargetTree::default(),
             load_target_menus,
             recent_workspaces: state::config::recent_workspaces(),
+            workspace_switcher,
             recent_requests: Vec::new(),
             launcher: Default::default(),
             workspace_path: None,
@@ -1393,6 +1403,18 @@ impl AppView {
         sidebar::pick_workspace_folder(cx.weak_entity(), window, cx);
     }
 
+    /// Handles the `Ctrl P` / `Cmd P` key binding: opens or closes the workspace switcher, as
+    /// in ted.
+    fn on_open_switcher_action(
+        &mut self,
+        _: &OpenSwitcher,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.workspace_switcher
+            .update(cx, |switcher, cx| switcher.toggle(window, cx));
+    }
+
     /// Handles the `Ctrl N` / `Cmd N` key binding (see `main.rs`'s `bind_keys`), and the
     /// launcher's "New request": the new request dialog.
     fn on_new_request_action(
@@ -2116,6 +2138,7 @@ impl Render for AppView {
             .on_action(cx.listener(Self::on_open_settings_action))
             .on_action(cx.listener(Self::on_open_command_palette_action))
             .on_action(cx.listener(Self::on_open_workspace_action))
+            .on_action(cx.listener(Self::on_open_switcher_action))
             .on_action(cx.listener(Self::on_new_request_action))
             .on_action(cx.listener(Self::on_import_openapi_action))
             .on_action(cx.listener(Self::on_open_shortcuts_action))

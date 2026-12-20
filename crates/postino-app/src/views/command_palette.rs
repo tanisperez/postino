@@ -299,6 +299,7 @@ fn action_icon(action: ActionId) -> gpui_kit::assets::IconName {
         ActionId::OpenShortcuts => Lucide::Keyboard,
         ActionId::NewWorkspace => Lucide::FolderPlus,
         ActionId::OpenWorkspace => Lucide::Folder,
+        ActionId::SwitchWorkspace => Lucide::FolderClock,
         ActionId::ShowWhatsNew => Lucide::Sparkles,
         ActionId::NewLoadTest => Lucide::Gauge,
         ActionId::ToggleTheme => Lucide::Palette,
@@ -373,6 +374,12 @@ fn execute_action(weak: WeakEntity<AppView>, action: ActionId, window: &mut Wind
         }
         ActionId::NewWorkspace => new_workspace::open_new_workspace_dialog(weak, window, cx),
         ActionId::OpenWorkspace => sidebar::pick_workspace_folder(weak, window, cx),
+        ActionId::SwitchWorkspace => {
+            let _ = weak.update(cx, |view, cx| {
+                view.workspace_switcher
+                    .update(cx, |switcher, cx| switcher.open(window, cx))
+            });
+        }
         ActionId::ShowWhatsNew => {
             let _ = weak.update(cx, |view, cx| view.open_whats_new_tab(window, cx));
         }

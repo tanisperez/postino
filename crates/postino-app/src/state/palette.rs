@@ -110,6 +110,8 @@ pub enum ActionId {
     NewWorkspace,
     /// Opens the "Open folder" picker.
     OpenWorkspace,
+    /// Opens the title bar's workspace switcher, as `Ctrl P` / `Cmd P`.
+    SwitchWorkspace,
     /// Opens the What's new tab, or brings it to the front.
     ShowWhatsNew,
     /// Starts creating a new load test tab.
@@ -300,6 +302,11 @@ pub fn action_items(updates: bool) -> Vec<PaletteItem> {
             t!("common.open_folder"),
             Some(format!("{MODIFIER_KEY}+O")),
         ),
+        action_item(
+            ActionId::SwitchWorkspace,
+            t!("shell.title_bar.switch_workspace"),
+            Some(format!("{MODIFIER_KEY}+P")),
+        ),
         action_item(ActionId::ShowWhatsNew, t!("whats_new.palette_action"), None),
         action_item(
             ActionId::NewLoadTest,
@@ -455,9 +462,9 @@ mod tests {
     #[test]
     fn action_items_cover_every_action_id() {
         let items = action_items(false);
-        assert_eq!(items.len(), 19);
+        assert_eq!(items.len(), 20);
         let with_updates = action_items(true);
-        assert_eq!(with_updates.len(), 20);
+        assert_eq!(with_updates.len(), 21);
         assert!(
             with_updates
                 .iter()

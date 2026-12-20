@@ -28,11 +28,11 @@ use actions::{
     CloseActiveTab, CommitFromMessage, ConfirmCompletion, CopyLoadTestSummary, DeleteSelectedEntry,
     DismissCompletion, ImportOpenApi, MoveEnvironmentDown, MoveEnvironmentUp, NewRequest,
     NextCompletion, NextTab, OpenCommandPalette, OpenContextMenu, OpenSettings, OpenShortcuts,
-    OpenWorkspace, PreviousCompletion, PreviousTab, RedoRequestEdit, RenameSelectedEntry,
-    SaveActiveTab, SelectEnvironment1, SelectEnvironment2, SelectEnvironment3, SelectEnvironment4,
-    SelectEnvironment5, SelectEnvironment6, SelectEnvironment7, SelectEnvironment8,
-    SelectEnvironment9, SelectNoEnvironment, SendActiveTab, ShowCompletion, ToggleCollections,
-    ToggleEnvironments, ToggleLoadTests, ToggleSourceControl, UndoRequestEdit,
+    OpenSwitcher, OpenWorkspace, PreviousCompletion, PreviousTab, RedoRequestEdit,
+    RenameSelectedEntry, SaveActiveTab, SelectEnvironment1, SelectEnvironment2, SelectEnvironment3,
+    SelectEnvironment4, SelectEnvironment5, SelectEnvironment6, SelectEnvironment7,
+    SelectEnvironment8, SelectEnvironment9, SelectNoEnvironment, SendActiveTab, ShowCompletion,
+    ToggleCollections, ToggleEnvironments, ToggleLoadTests, ToggleSourceControl, UndoRequestEdit,
 };
 use state::settings::ThemeChoice;
 use state::window::WindowState;
@@ -344,6 +344,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-k", OpenCommandPalette, None),
         KeyBinding::new("cmd-o", OpenWorkspace, None),
+        KeyBinding::new("cmd-p", OpenSwitcher, None),
         KeyBinding::new("cmd-n", NewRequest, None),
         KeyBinding::new("cmd-shift-o", ImportOpenApi, None),
         KeyBinding::new("cmd-w", CloseActiveTab, None),
@@ -371,6 +372,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-,", OpenSettings, None),
         KeyBinding::new("ctrl-k", OpenCommandPalette, None),
         KeyBinding::new("ctrl-o", OpenWorkspace, None),
+        KeyBinding::new("ctrl-p", OpenSwitcher, None),
         KeyBinding::new("ctrl-n", NewRequest, None),
         KeyBinding::new("ctrl-shift-o", ImportOpenApi, None),
         KeyBinding::new("ctrl-w", CloseActiveTab, None),
