@@ -31,8 +31,8 @@ requests are plain local files that the user may version with git or store anywh
   for anything more involved. See `docs/scripting.md`.
 - Widgets: [`gpui-kit`](https://crates.io/crates/gpui-kit) 1.0.0 (on the official gpui 0.3.0). Since 0.9
   `KeyBinding::new` panics on the `secondary-` alias: bind `cmd-` on macOS and `ctrl-` elsewhere.
-- Design system: [`telaio`](https://github.com/tanisperez/telaio) (#139), shared with Vano and
-  Nastro. Its `telaio-ui` crate has the palette tokens, the gpui-kit theme builder, metrics, the
+- Design system: [`telaio`](https://github.com/tanisperez/telaio) (#139), shared with
+  the other desktop apps. Its `telaio-ui` crate has the palette tokens, the gpui-kit theme builder, metrics, the
   Geist fonts and the standard components (buttons, modals, tabs, badges, key-value table, ...).
   Postino's own domain widgets
   (method badge, URL bar, env pill, variable chips, document tabs) and colors (methods, status
@@ -128,7 +128,7 @@ diff and history tabs) and `request_diff.rs` (the Request layout, the comparer's
   `postino_cli::AppHooks` trait, which `main.rs` passes in (`cli_hooks.rs`).
   It also defines `IDENTITY`, the `telaio_app::AppIdentity` of Postino (name, `postino` slug, app
   id, version, `POSTINO` prefix, repository) that the app passes to every `telaio-app` piece.
-  The version line, help header and footer, exit codes and Windows console attach come from
+  The version line, help header and footer, exit codes and leaving the Windows console come from
   `telaio_app::cli`. Adding a command is in the crate docs (`lib.rs`).
 - `postino-app`: the `gpui` binary (`postino`). Only UI and glue. The glue every app repeats
   comes from telaio's `telaio-app` (`AppIdentity`, `logging` with `LogLevel`, `cli`, `language`,
