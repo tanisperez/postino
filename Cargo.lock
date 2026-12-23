@@ -6028,6 +6028,7 @@ version = "1.7.0-dev"
 dependencies = [
  "base64 0.23.1",
  "fastrand",
+ "mime_guess",
  "pretty_assertions",
  "thiserror 2.0.21",
  "uuid",

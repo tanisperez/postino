@@ -23,6 +23,10 @@ pub enum ResolvedBody {
     /// A body ready to send, already encoded to bytes (for example a JSON string, or an
     /// urlencoded form).
     Bytes(Vec<u8>),
+    /// The path of a file whose contents are the body, not read. Only in a preview (the code
+    /// snippets name the file): a request that is sent has its contents in [`Self::Bytes`]. A boxed
+    /// `str` keeps the enum as small as its `Vec`.
+    File(Box<str>),
 }
 
 /// A [`crate::Request`] after variable interpolation: only enabled headers and query entries,

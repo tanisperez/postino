@@ -199,6 +199,7 @@ fn expectation(id: &str) -> Expect {
         | "expected-failures/dropped-connection.postino"
         | "expected-failures/too-many-redirects.postino"
         | "expected-failures/multipart-missing-file.postino"
+        | "expected-failures/binary-missing-file.postino"
         | "expected-failures/invalid-url.postino" => Expect::SendFails,
         "expected-failures/post-script-throws.postino"
         | "expected-failures/post-json-parse.postino"

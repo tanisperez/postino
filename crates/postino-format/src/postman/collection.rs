@@ -67,6 +67,8 @@ pub enum RequestIssue {
     AuthUnsupported(String),
     /// A form-data field points to a file, whose path may not exist on this machine.
     FormDataFile,
+    /// The whole body is a file, whose path may not exist on this machine.
+    BinaryFile,
     /// A body Postino does not have: the request is imported without a body.
     BodyUnsupported(String),
     /// A form-data field picks several files, only the first one is kept.
@@ -93,6 +95,7 @@ impl RequestIssue {
             | RequestIssue::SendRequest
             | RequestIssue::ScriptNotConverted
             | RequestIssue::FormDataFile
+            | RequestIssue::BinaryFile
             | RequestIssue::FormDataManyFiles => IssueLevel::Warning,
             RequestIssue::AuthUnsupported(_) | RequestIssue::BodyUnsupported(_) => {
                 IssueLevel::Unsupported
@@ -595,7 +598,12 @@ fn map_body(
             Body::Form(fields)
         }
         Some("formdata") => map_form_data(&body.formdata, path, warnings, issues),
-        Some(mode @ ("file" | "graphql")) => {
+        Some("file") => {
+            issues.push(RequestIssue::BinaryFile);
+            let src = body.file.as_ref().and_then(|file| file.src.clone());
+            Body::Binary(src.unwrap_or_default().trim().to_string())
+        }
+        Some(mode @ "graphql") => {
             warnings.push(format!(
                 "{path}: {mode} body is not supported, imported as empty"
             ));

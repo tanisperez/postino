@@ -65,7 +65,8 @@ files passed are taken as a collection when at least one is a request, so a sing
 | `body:form-urlencoded` | `::: body form` |
 | `body:multipart-form`, `@file(path)` | `::: body multipart`, `@path`; several files keep the first, with a warning |
 | GraphQL request (`body:graphql`, `body:graphql:vars`) | `::: body json` with `{"query": ..., "variables": ...}` and `Content-Type: application/json`, how GraphQL is sent over HTTP |
-| `body:sparql`, `body:file` | No body, reported |
+| `body:file`, the selected `@file(path)` | `::: body binary`, and a note to check the path |
+| `body:sparql` | No body, reported |
 | Auth `basic`, `bearer`, `apikey` (header or `queryparams`) | `::: auth` |
 | Auth `inherit` | The nearest folder's or the collection's auth |
 | Auth `oauth2` | An OAuth profile named after the collection, `::: auth oauth2`, as for Postman |

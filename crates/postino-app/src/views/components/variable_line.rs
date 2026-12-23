@@ -284,6 +284,7 @@ pub struct VariableField {
     masked: bool,
     on_chip_click: Option<TextHandler>,
     on_mask_toggle: Option<ActionHandler>,
+    on_pick_file: Option<ActionHandler>,
     history: Option<RequestHistory>,
 }
 
@@ -304,6 +305,7 @@ impl VariableField {
             masked: false,
             on_chip_click: None,
             on_mask_toggle: None,
+            on_pick_file: None,
             history: None,
         }
     }
@@ -326,6 +328,13 @@ impl VariableField {
     /// masking.
     pub fn on_mask_toggle(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_mask_toggle = Some(Rc::new(handler));
+        self
+    }
+
+    /// Adds a button at the end of the field, which calls `handler` to choose a file. A field has
+    /// this button or the one of [`Self::on_mask_toggle`], not both.
+    pub fn on_pick_file(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_pick_file = Some(Rc::new(handler));
         self
     }
 
@@ -378,6 +387,19 @@ impl RenderOnce for VariableField {
                     handler(window, cx);
                 })
         });
+        let pick_file = self.on_pick_file.map(|handler| {
+            IconButton::new(
+                SharedString::from(format!("{}-pick", self.id)),
+                gpui_kit::assets::IconName::FolderOpen,
+            )
+            .box_size(MASK_TOGGLE_SIZE)
+            .tooltip(t!("request.body.choose_file").into_owned())
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                handler(window, cx);
+            })
+        });
+        let trailing = mask_toggle.or(pick_file);
         if spans.is_empty() {
             let accent = cx.palette().accent;
             let input = Input::new(&self.input_state)
@@ -392,7 +414,7 @@ impl RenderOnce for VariableField {
                 // so a focused cell only gets the accent border.
                 .focus_ring(false)
                 .when(focused, |input| input.border_color(accent))
-                .when_some(mask_toggle, |input, toggle| input.suffix(toggle));
+                .when_some(trailing, |input, toggle| input.suffix(toggle));
             return variable_menu_area(
                 &self.input_state,
                 self.context.clone(),
@@ -439,7 +461,7 @@ impl RenderOnce for VariableField {
                 let end = gpui_kit::base::input::Position::new(0, u32::MAX);
                 input_state.update(cx, |state, cx| state.set_cursor_position(end, window, cx));
             })
-            .map(|row| match mask_toggle {
+            .map(|row| match trailing {
                 // The button stays at the end while the chips are clipped before it.
                 Some(toggle) => row
                     .child(

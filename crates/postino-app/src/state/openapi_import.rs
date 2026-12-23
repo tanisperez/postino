@@ -1069,6 +1069,7 @@ pub fn issue_text(issue: &RequestIssue) -> String {
             t!("import.issue.auth_unsupported", kind = kind.as_str()).into_owned()
         }
         RequestIssue::FormDataFile => t!("import.issue.form_data_file").into_owned(),
+        RequestIssue::BinaryFile => t!("import.issue.binary_file").into_owned(),
         RequestIssue::FormDataManyFiles => t!("import.issue.form_data_many").into_owned(),
         RequestIssue::BodyUnsupported(kind) => {
             t!("import.issue.body_unsupported", kind = kind.as_str()).into_owned()

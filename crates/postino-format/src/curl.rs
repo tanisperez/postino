@@ -201,6 +201,8 @@ struct Parts {
     auth: Auth,
     get: bool,
     head: bool,
+    /// The file of a `--data-binary @file`, sent as the whole body.
+    binary: Option<String>,
     /// A body read from a file, left out: it still makes the request a POST, as in curl.
     file_body: bool,
     warnings: Vec<String>,
@@ -277,6 +279,15 @@ pub fn parse_curl(command: &str) -> Result<CurlImport, CurlError> {
             }
             "-d" | "--data" | "--data-ascii" | "--data-binary" => {
                 let data = value()?;
+                // `@-` is stdin, which a request file cannot name.
+                if flag == "--data-binary"
+                    && parts.binary.is_none()
+                    && let Some(file) = data.strip_prefix('@')
+                    && file != "-"
+                {
+                    parts.binary = Some(file.to_string());
+                    continue;
+                }
                 parts.data(data, true, &flag);
             }
             "--data-raw" => {
@@ -419,11 +430,23 @@ fn build(mut parts: Parts) -> Result<CurlImport, CurlError> {
         || !parts.form.is_empty()
         || !parts.json.is_empty();
     let data = parts.data.join("&");
+    // curl joins a file with any other data, which a binary body cannot do.
+    if (has_body || parts.get)
+        && let Some(file) = parts.binary.take()
+    {
+        parts.warnings.push(format!(
+            "--data-binary @{file}: the body is read from a file, add it to the request by hand"
+        ));
+        parts.file_body = true;
+    }
 
     let mut body = Body::None;
     if parts.get {
         query.extend(pairs(&data));
         query.append(&mut parts.urlencoded);
+    } else if let Some(file) = parts.binary.take() {
+        parts.file_body = true;
+        body = Body::Binary(file);
     } else if !parts.json.is_empty() {
         body = Body::Json(parts.json.join(""));
         // `--json` also sets these; the JSON body sets the Content-Type itself.
@@ -506,6 +529,27 @@ mod tests {
             ["curl", "a b", "c \"d\"", "e f", "g\nh", "-s"]
         );
         assert_eq!(split("curl 'open"), Err(CurlError::UnclosedQuote));
+    }
+
+    #[test]
+    fn data_binary_from_a_file_is_a_binary_body() {
+        let import =
+            parse("curl https://api.test/up --data-binary @img/a.png -H 'Content-Type: image/png'");
+        assert_eq!(import.request.method, Method::Post);
+        assert_eq!(import.request.body, Body::Binary("img/a.png".to_string()));
+        assert_eq!(
+            import.request.headers,
+            [KeyValue::new("Content-Type", "image/png")]
+        );
+        assert!(import.warnings.is_empty());
+
+        let mixed = parse("curl https://api.test/up --data-binary @a.bin -d x=1");
+        assert_eq!(
+            mixed.request.body,
+            Body::Form(vec![KeyValue::new("x", "1")])
+        );
+        assert_eq!(mixed.warnings.len(), 1);
+        assert_eq!(parse("curl u --data-binary @-").warnings.len(), 1);
     }
 
     #[test]

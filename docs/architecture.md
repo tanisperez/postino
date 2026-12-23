@@ -182,7 +182,7 @@ Results v2 (#155 to #158) added these pieces to `postino-load`:
 Each item is tracked as a GitHub issue:
 
 - OAuth 2.0 (#15)
-- Multipart bodies and file uploads (#51), cookie jar UI (#52)
+- Cookie jar UI (#52)
 - WebSocket (#53), GraphQL UI (#54), gRPC (#55)
 - Collection runner (#56), command line interface (#57)
 - `pm.*` compatibility shim for imported Postman scripts (#58)

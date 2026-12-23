@@ -375,6 +375,11 @@ _version: 2
   es: "form-data con varios ficheros, se conserva el primero"
   gl: "form-data con varios ficheiros, consérvase o primeiro"
   it: "form-data con più file, viene mantenuto il primo"
+"import.issue.binary_file":
+  en: "body from a file, check the path"
+  es: "cuerpo desde un fichero, revisa la ruta"
+  gl: "corpo desde un ficheiro, revisa a ruta"
+  it: "corpo da un file, controlla il percorso"
 "import.issue.body_unsupported":
   en: "%{kind} body not supported, imported empty"
   es: "cuerpo %{kind} sin soporte, se importa vacío"

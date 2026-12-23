@@ -1,0 +1,9 @@
+POST {{baseUrl}}/echo
+
+::: body binary
+bodies/no-such-file.bin
+
+::: post
+test("never runs: the file cannot be read, so nothing is sent", () => {
+  expect(true).toBe(false);
+});

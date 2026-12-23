@@ -40,6 +40,66 @@ _version: 2
   es: "Un valor que empieza por @ envía un fichero: @logo.png. Las rutas relativas parten de la carpeta del espacio de trabajo. Escribe @@ para una @ literal."
   gl: "Un valor que comeza por @ envía un ficheiro: @logo.png. As rutas relativas parten do cartafol do espazo de traballo. Escribe @@ para unha @ literal."
   it: "Un valore che inizia con @ invia un file: @logo.png. I percorsi relativi partono dalla cartella dello spazio di lavoro. Scrivi @@ per una @ letterale."
+"request.body.binary":
+  en: "Binary"
+  es: "Binario"
+  gl: "Binario"
+  it: "Binario"
+"request.body.choose_file":
+  en: "Choose file…"
+  es: "Elegir fichero…"
+  gl: "Escoller ficheiro…"
+  it: "Scegli file…"
+"request.body.file_placeholder":
+  en: "File path, {{variables}} allowed"
+  es: "Ruta del fichero, admite {{variables}}"
+  gl: "Ruta do ficheiro, admite {{variables}}"
+  it: "Percorso del file, accetta {{variabili}}"
+"request.body.file_drop":
+  en: "Drag a file here"
+  es: "Arrastra un fichero aquí"
+  gl: "Arrastra un ficheiro aquí"
+  it: "Trascina un file qui"
+"request.body.file_drop_here":
+  en: "Drop to use this file"
+  es: "Suelta para usar este fichero"
+  gl: "Solta para usar este ficheiro"
+  it: "Rilascia per usare questo file"
+"request.body.file_as_is":
+  en: "It is sent as it is, with nothing in its content changed"
+  es: "Se envía tal cual, sin cambiar nada de su contenido"
+  gl: "Envíase tal cal, sen cambiar nada do seu contido"
+  it: "Viene inviato così com'è, senza cambiare nulla del contenuto"
+"request.body.file_missing":
+  en: "File not found"
+  es: "No se encuentra el fichero"
+  gl: "Non se atopa o ficheiro"
+  it: "File non trovato"
+"request.body.file_remove":
+  en: "Remove the file"
+  es: "Quitar el fichero"
+  gl: "Quitar o ficheiro"
+  it: "Rimuovi il file"
+"request.body.file_sent_as":
+  en: "Sent with Content-Type: %{content_type}. A Content-Type written in Headers wins."
+  es: "Se envía con Content-Type: %{content_type}. Una cabecera Content-Type escrita en Cabeceras tiene prioridad."
+  gl: "Envíase con Content-Type: %{content_type}. Unha cabeceira Content-Type escrita en Cabeceiras ten prioridade."
+  it: "Inviato con Content-Type: %{content_type}. Un Content-Type scritto in Intestazioni ha la precedenza."
+"request.body.file_outside":
+  en: "This file is outside the workspace. Whoever opens the request on another computer will not have it."
+  es: "Este fichero está fuera del espacio de trabajo. Quien abra la petición en otro equipo no lo tendrá."
+  gl: "Este ficheiro está fóra do espazo de traballo. Quen abra a petición noutro equipo non o terá."
+  it: "Questo file è fuori dallo spazio di lavoro. Chi apre la richiesta su un altro computer non lo avrà."
+"request.body.file_copy":
+  en: "Copy to the workspace"
+  es: "Copiar al espacio de trabajo"
+  gl: "Copiar ao espazo de traballo"
+  it: "Copia nello spazio di lavoro"
+"request.body.file_copy_failed":
+  en: "The file could not be copied: %{error}"
+  es: "No se pudo copiar el fichero: %{error}"
+  gl: "Non se puido copiar o ficheiro: %{error}"
+  it: "Impossibile copiare il file: %{error}"
 "request.body.format":
   en: "Format"
   es: "Formatear"

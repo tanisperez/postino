@@ -44,6 +44,8 @@ enum BodyShape {
     Form(Vec<(String, String)>),
     /// A `multipart/form-data` body, decoded back into its parts, in order.
     Multipart(Vec<MultipartPart>),
+    /// The contents of the file at this path. The snippet names the file.
+    File(String),
     /// Any other body, as text.
     Raw(String),
 }
@@ -62,6 +64,7 @@ struct MultipartPart {
 fn body_shape(request: &ResolvedRequest) -> BodyShape {
     match &request.body {
         ResolvedBody::None => BodyShape::None,
+        ResolvedBody::File(path) => BodyShape::File(path.to_string()),
         ResolvedBody::Bytes(bytes) => {
             if is_form_urlencoded(&request.headers) {
                 BodyShape::Form(decode_form_urlencoded(bytes))
@@ -204,6 +207,10 @@ fn render_curl(request: &ResolvedRequest) -> String {
     match body_shape(request) {
         BodyShape::None => {}
         BodyShape::Raw(text) => lines.push(format!("--data-raw {}", shell_quote(&text))),
+        BodyShape::File(path) => lines.push(format!(
+            "--data-binary {}",
+            shell_quote(&format!("@{path}"))
+        )),
         BodyShape::Form(fields) => {
             for (key, value) in fields {
                 lines.push(format!(
@@ -256,6 +263,10 @@ fn render_postino_cli(request: &ResolvedRequest) -> String {
     let mut stdin = None;
     match (&request.body, body_shape(request)) {
         (_, BodyShape::None) => {}
+        (_, BodyShape::File(path)) => lines.push(format!(
+            "--data-binary {}",
+            shell_quote(&format!("@{path}"))
+        )),
         (_, BodyShape::Multipart(parts)) => {
             for part in parts {
                 let value = match &part.file_name {
@@ -273,7 +284,7 @@ fn render_postino_cli(request: &ResolvedRequest) -> String {
         (body, BodyShape::Form(_) | BodyShape::Raw(_)) => {
             let text = match body {
                 ResolvedBody::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
-                ResolvedBody::None => String::new(),
+                ResolvedBody::None | ResolvedBody::File(_) => String::new(),
             };
             if text.starts_with('@') {
                 lines.push("-d @-".to_string());
@@ -307,7 +318,8 @@ fn shell_quote(input: &str) -> String {
 /// Renders `request` as JavaScript using `fetch`.
 ///
 /// `headers` is only emitted when non-empty; `body` is only emitted when the request has one. A
-/// form body becomes `new URLSearchParams({...})`, a multipart one a `FormData` built first; any
+/// form body becomes `new URLSearchParams({...})`, a multipart one a `FormData` built first, a
+/// binary one the file read with Node's `readFile`; any
 /// other body becomes a single string.
 fn render_js_fetch(request: &ResolvedRequest) -> String {
     let mut out = String::new();
@@ -329,6 +341,9 @@ fn render_js_fetch(request: &ResolvedRequest) -> String {
         }
         out.push('\n');
     }
+    if matches!(shape, BodyShape::File(_)) {
+        out.push_str("import { readFile } from \"node:fs/promises\";\n\n");
+    }
     let headers = snippet_headers(request);
     out.push_str(&format!("await fetch({}, {{\n", js_string(&request.url)));
     out.push_str(&format!(
@@ -349,6 +364,9 @@ fn render_js_fetch(request: &ResolvedRequest) -> String {
     match shape {
         BodyShape::None => {}
         BodyShape::Multipart(_) => out.push_str("  body: form,\n"),
+        BodyShape::File(path) => {
+            out.push_str(&format!("  body: await readFile({}),\n", js_string(&path)))
+        }
         BodyShape::Raw(text) => match json_container(&text) {
             Some(value) => out.push_str(&format!(
                 "  body: JSON.stringify({}),\n",
@@ -411,6 +429,12 @@ fn render_python_requests(request: &ResolvedRequest) -> String {
             )),
             None => out.push_str(&format!("    data={},\n", python_string(&text))),
         },
+        BodyShape::File(path) => {
+            out.push_str(&format!(
+                "    data=open({}, \"rb\"),\n",
+                python_string(&path)
+            ));
+        }
         BodyShape::Multipart(parts) => {
             // `files` makes `requests` send multipart, also for text fields.
             out.push_str("    files={\n");
@@ -648,6 +672,27 @@ mod tests {
             "{python}"
         );
         assert!(!python.contains("boundary"), "{python}");
+    }
+
+    #[test]
+    fn a_file_body_names_the_file_in_every_language() {
+        let mut request = json_post_request();
+        request.body = ResolvedBody::File("img/a b.png".into());
+        for (language, expected) in [
+            (SnippetLanguage::Curl, "--data-binary '@img/a b.png'"),
+            (SnippetLanguage::PostinoCli, "--data-binary '@img/a b.png'"),
+            (
+                SnippetLanguage::JsFetch,
+                "body: await readFile(\"img/a b.png\"),",
+            ),
+            (
+                SnippetLanguage::PythonRequests,
+                "data=open(\"img/a b.png\", \"rb\"),",
+            ),
+        ] {
+            let snippet = render_snippet(&request, language);
+            assert!(snippet.contains(expected), "{snippet}");
+        }
     }
 
     #[test]

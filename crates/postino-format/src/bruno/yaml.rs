@@ -140,6 +140,15 @@ fn body(value: Option<&Value>) -> RawBody {
                 })
                 .collect(),
         ),
+        // `[{ filePath, contentType, selected }]`, selected unless it says no.
+        "file" => RawBody::File(
+            data.and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .find(|entry| entry.get("selected") != Some(&Value::Bool(false)))
+                .map(|entry| str_at(entry, "filePath").to_string())
+                .unwrap_or_default(),
+        ),
         other => RawBody::Other(other.to_string()),
     }
 }
@@ -330,6 +339,15 @@ pub(super) fn yaml_environment(value: &Value, fallback: &str) -> RawEnvironment 
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_file_body_is_the_selected_file() {
+        let value = parse_yaml(
+            "type: file\ndata:\n  - filePath: a.bin\n    selected: false\n  - filePath: b.png\n    contentType: image/png\n",
+        )
+        .expect("yaml");
+        assert_eq!(body(Some(&value)), RawBody::File("b.png".to_string()));
+    }
 
     #[test]
     fn a_request_as_bruno_writes_it() {

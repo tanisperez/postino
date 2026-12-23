@@ -277,7 +277,7 @@ cards (`RADIUS_LG`), 10 modals too (`RADIUS_MODAL`). gpui-kit's own widgets get 
 4. **Request pane**: URL bar (method selector and URL joined in one bordered `raised` box, method
    in its color, variables shown as chips) plus the primary Send button with its `Ctrl ↵` hint
    (`Cmd ↵` on macOS). Underline tabs: Params, Headers, Auth, Body, Pre-request, Post-response, Docs,
-   with counts in `fg_subtle`. Body tab: segmented control (JSON, Text, XML, Form, None) on the
+   with counts in `fg_subtle`. Body tab: segmented control (None, JSON, Text, XML, Form, Multipart, Binary) on the
    left, a "Format" ghost button on the right, then the code editor in a bordered `raised` box
    with line numbers. The Params, Headers and Form tables have 34 px rows with 26 px fields
    (input or chips), 4 px clear of the row lines above and below and 4 px apart: a focused cell

@@ -51,6 +51,8 @@ pub enum BodySummary {
     Form,
     /// A multipart form.
     Multipart,
+    /// The contents of a file.
+    Binary,
 }
 
 /// What the preview shows as a variable's value.
@@ -208,6 +210,7 @@ pub fn build(
             Body::Xml(_) => BodySummary::Xml,
             Body::Form(_) => BodySummary::Form,
             Body::Multipart(_) => BodySummary::Multipart,
+            Body::Binary(_) => BodySummary::Binary,
         },
         pre_script: !request.pre_script.trim().is_empty(),
         post_script: !request.post_script.trim().is_empty(),

@@ -303,7 +303,7 @@ fn every_body_mode_maps_as_specified() {
         Body::Form(vec![KeyValue::new("a", "1"), disabled_b])
     );
     assert!(matches!(body_of("Multipart"), Body::Multipart(_)));
-    assert_eq!(body_of("Raw file"), Body::None);
+    assert_eq!(body_of("Raw file"), Body::Binary("/tmp/x".to_string()));
     assert_eq!(body_of("GraphQL query"), Body::None);
     assert_eq!(
         body_of("Xml payload"),
@@ -312,17 +312,15 @@ fn every_body_mode_maps_as_specified() {
 }
 
 #[test]
-fn unsupported_body_modes_produce_a_warning_each() {
+fn an_unsupported_body_mode_produces_a_warning() {
     let plan = parse_collection(COLLECTION, &everything()).expect("valid fixture collection");
-    for keyword in ["file", "graphql"] {
-        assert!(
-            plan.warnings
-                .iter()
-                .any(|warning| warning.contains(keyword)),
-            "expected a warning mentioning {keyword:?}, got {:?}",
-            plan.warnings
-        );
-    }
+    assert!(
+        plan.warnings
+            .iter()
+            .any(|warning| warning.contains("graphql")),
+        "expected a warning mentioning graphql, got {:?}",
+        plan.warnings
+    );
 }
 
 #[test]

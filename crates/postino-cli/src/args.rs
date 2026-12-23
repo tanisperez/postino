@@ -467,6 +467,9 @@ pub struct RequestArgs {
     /// A raw body, or @file to send a file's text.
     #[arg(short = 'd', long = "data", value_name = "TEXT", group = "body")]
     pub data: Option<String>,
+    /// The contents of a file as the body, @file, as they are and with the file's Content-Type.
+    #[arg(long, value_name = "@FILE", group = "body", value_parser = parse_at_file)]
+    pub data_binary: Option<PathBuf>,
     /// A JSON body, with its Content-Type.
     #[arg(long, value_name = "TEXT", group = "body")]
     pub json: Option<String>,
@@ -511,6 +514,14 @@ pub struct HttpArgs {
     pub method: String,
     #[command(flatten)]
     pub request: RequestArgs,
+}
+
+/// `@file`, the path without its `@`.
+fn parse_at_file(text: &str) -> Result<PathBuf, String> {
+    match text.strip_prefix('@') {
+        Some(path) if !path.is_empty() => Ok(PathBuf::from(path)),
+        _ => Err(format!("expected @file, got {text:?}")),
+    }
 }
 
 /// `key=value`, split at the first `=`.

@@ -100,7 +100,7 @@ in = query
 <p>A plain <code>Authorization: Bearer {{token}}</code> header still works the same. To log in once and reuse the token, see <a href="scripting.html#log-in-once-reuse-the-token">log in once, reuse the token</a>. For OAuth 2.0, see <a href="oauth.html">OAuth 2.0</a>.</p>
 
 <h2>Body</h2>
-<p>The <strong>Body</strong> tab starts with a selector: <strong>JSON</strong>, <strong>Text</strong>, <strong>XML</strong>, <strong>Form</strong> or <strong>None</strong>.</p>
+<p>The <strong>Body</strong> tab starts with a selector: <strong>JSON</strong>, <strong>Text</strong>, <strong>XML</strong>, <strong>Form</strong>, <strong>Multipart</strong>, <strong>Binary</strong> or <strong>None</strong>.</p>
 <div class="table"><table>
     <thead><tr><th>Type</th><th>Editor</th><th>Sent as</th><th>In the file</th></tr></thead>
     <tbody>
@@ -109,6 +109,7 @@ in = query
         <tr><td>XML</td><td>Code editor with XML highlighting</td><td>The text, <code>Content-Type: application/xml</code> by default</td><td><code>::: body xml</code></td></tr>
         <tr><td>Form</td><td>Key and value table</td><td>URL encoded fields, <code>application/x-www-form-urlencoded</code></td><td><code>::: body form</code></td></tr>
         <tr><td>Multipart</td><td>Key and value table</td><td>The fields as <code>multipart/form-data</code>, with a generated boundary. See <a href="#multipart-bodies">Multipart bodies</a></td><td><code>::: body multipart</code></td></tr>
+        <tr><td>Binary</td><td>A file picker</td><td>The contents of a file, as they are. See <a href="#binary-bodies">Binary bodies</a></td><td><code>::: body binary</code></td></tr>
         <tr><td>None</td><td>Nothing</td><td>No body</td><td>No body section</td></tr>
     </tbody>
 </table></div>
@@ -140,7 +141,7 @@ client_secret = {{clientSecret}}
 # scope = read write
 ```
 <h3>Multipart bodies</h3>
-<p>A <strong>Multipart</strong> body sends its fields as <code>multipart/form-data</code>, the usual way to upload files. A value that starts with <code>@</code> sends a file: the part carries the file's name and its contents as <code>application/octet-stream</code>. A relative path starts at the workspace folder, so uploads can be versioned next to the requests. Write <code>@@</code> for a value that really starts with <code>@</code>. Variables work in names and values, the path included.</p>
+<p>A <strong>Multipart</strong> body sends its fields as <code>multipart/form-data</code>, the usual way to upload files. A value that starts with <code>@</code> sends a file: the part carries the file's name and its contents as <code>application/octet-stream</code>. A relative path starts at the workspace folder, so uploads can be versioned next to the requests. Write <code>@@</code> for a value that really starts with <code>@</code>. Variables work in names and values, the path included. The folder button at the end of each value opens the file picker and writes the <code>@path</code> for you.</p>
 ```postino
 POST {{baseUrl}}/documents
 
@@ -150,6 +151,21 @@ handle = @@acme
 file = @fixtures/invoice.pdf
 ```
 <p>Postino sets the <code>Content-Type</code> header with the boundary. A <code>Content-Type: multipart/form-data</code> header you wrote without a boundary gets it added. A file that cannot be read stops the send and the response panel says which one. The file is read on every send, and the Code snippet dialog names the file but leaves its contents out. In a pre script, <code>req.body</code> is the enabled fields as <code>key=value</code> pairs separated by <code>&amp;</code>, as in a form.</p>
+
+<h3>Binary bodies</h3>
+<p>A <strong>Binary</strong> body sends a whole file, with nothing in its content changed: an image, a PDF, a compressed file. Choose it with <strong>Choose file…</strong>, drag it onto the tab, or type its path, which can hold variables. A file inside the workspace is written with a relative path, so the request works on any computer.</p>
+```postino
+PUT {{baseUrl}}/users/7/avatar
+
+::: body binary
+fixtures/avatar.png
+```
+<ul>
+    <li>Postino guesses the <code>Content-Type</code> from the extension, such as <code>image/png</code>, and uses <code>application/octet-stream</code> when it does not know it. A <code>Content-Type</code> header you write yourself wins.</li>
+    <li>A file outside the workspace is written with its full path, and a notice says that it will be missing on another computer. <strong>Copy to the workspace</strong> puts a copy next to the request and uses it. It never replaces a file.</li>
+    <li>The file is read on every send. If it is missing, or none is chosen, nothing is sent and the response panel says why.</li>
+    <li>In a pre-request script, <code>req.body</code> is the path of the file, and a script can change it.</li>
+</ul>
 
 <h2>Scripts</h2>
 <p>The <strong>Pre-request</strong> tab holds JavaScript that runs before the request is sent; it can change the method, URL, headers and body, and set variables. The <strong>Post-response</strong> tab runs after the response arrives; it can check the response with tests and store values for later requests. Both are covered in <a href="scripting.html">Scripts and tests</a>.</p>

@@ -146,7 +146,7 @@ fn client_credentials_then_reuse_then_refresh() {
     };
     let masked = match &exchange.request.body {
         postino_core::ResolvedBody::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
-        postino_core::ResolvedBody::None => String::new(),
+        postino_core::ResolvedBody::None | postino_core::ResolvedBody::File(_) => String::new(),
     };
     assert!(masked.contains("refresh_token=••••••••"), "{masked}");
     let response = String::from_utf8_lossy(&exchange.response.as_ref().unwrap().body).into_owned();

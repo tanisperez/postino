@@ -104,7 +104,7 @@ line starting with `::: ` (three colons and a space): `::: <kind> [argument]`.
   `body`, `pre`, `post` and `docs`.
 - `query`, `pre`, `post` and `docs` take no argument; giving one (`::: pre extra`) is
   `section "pre" does not take an argument`.
-- `body` requires exactly one argument, its type: `json`, `text`, `xml`, `form` or `multipart`. No argument at
+- `body` requires exactly one argument, its type: `json`, `text`, `xml`, `form`, `multipart` or `binary`. No argument at
   all is `missing body type`; any other word is `unknown body type`.
 - `auth` requires exactly one argument, its type: `basic`, `bearer`, `apikey` or `oauth2`. No argument at
   all is `missing auth type`; any other word is `unknown auth type`.
@@ -179,6 +179,12 @@ so a pre script's `vars.set()` reaches it:
   model is `Body::Multipart(Vec<KeyValue>)`, read with `postino_core::multipart_value`. The runner
   encodes it, with a boundary derived from the contents, and reads the files on every send; a
   file it cannot read stops the send with `HttpError::InvalidRequest`.
+- `binary`: one line, the path of the file whose contents are the body, sent as they are. A
+  relative path starts at the workspace folder and `{{ }}` markers work in it; spaces around it are
+  trimmed. The model is `Body::Binary(String)`, empty while no file is chosen. The runner reads the
+  file on every send, and a file it cannot read, or none, stops the send with
+  `HttpError::InvalidRequest`. Without a `Content-Type` header, it is guessed from the extension
+  (`postino_core::file_content_type`), `application/octet-stream` when it says nothing.
 - Unlike the other sections, `body` is still written to the file even when its text is empty:
   `Body::Json(String::new())` serializes as a `::: body json` heading with no content lines
   underneath, because the body's *type* is information that would otherwise be lost. This is the

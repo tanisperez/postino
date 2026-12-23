@@ -1,0 +1,18 @@
+POST {{baseUrl}}/echo
+
+::: body binary
+bodies/binary-upload.bin
+
+::: post
+test("the bytes of the file arrive unchanged", () => {
+  const echo = res.json();
+  expect(echo.body_bytes).toBe(8);
+  expect(echo.body_sha256).toBe("d33f80b632196cfbd3db7e111a6bc89ea4ce444cbc8a9d723fa5e32a76c9c105");
+});
+
+test("the type comes from the extension", () => {
+  expect(res.json().headers["content-type"]).toBe("application/octet-stream");
+});
+
+::: docs
+A whole file as the body, with bytes that are not text.

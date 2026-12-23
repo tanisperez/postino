@@ -19,7 +19,7 @@ The request about to be sent (in `pre`) or the request as it was actually sent (
 - `req.method`, `req.url`: plain strings.
 - `req.body`: a plain string. For a `form` body, this is the field list as `key=value&key2=value2`
   text (not yet percent-encoded; that happens later, when the request is resolved). For a request
-  with no body at all, `req.body` reads as `""`.
+  with no body at all, `req.body` reads as `""`. For a `binary` body it is the path of the file.
 - `req.headers`: `get(name)`, `set(name, value)`, `remove(name)`. Only *enabled* headers are ever
   visible or settable here; a disabled header in the file is invisible to the script and is
   carried through unchanged underneath whatever the script leaves behind. Header names are

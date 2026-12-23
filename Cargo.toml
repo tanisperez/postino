@@ -46,6 +46,8 @@ anyhow = "1"
 uuid = { version = "1.26", features = ["v4"] }
 base64 = "0.23"
 fastrand = "2"
+# The Content-Type of a body sent from a file (postino-core, #51). Already built by gpui, same version.
+mime_guess = { version = "2.0", default-features = false }
 pretty_assertions = "1.4"
 tempfile = "3"
 # gzip for the saved sample logs of load test runs, with the default pure Rust backend.

@@ -138,6 +138,16 @@ pub(super) struct RawBody {
     pub(super) urlencoded: Vec<RawFormParam>,
     #[serde(default)]
     pub(super) formdata: Vec<RawFormDataParam>,
+    #[serde(default)]
+    pub(super) file: Option<RawBodyFile>,
+}
+
+/// The `body.file` object of a `file` body.
+#[derive(Debug, Deserialize, Default)]
+pub(super) struct RawBodyFile {
+    /// The path of the file, `null` when none was picked.
+    #[serde(default)]
+    pub(super) src: Option<String>,
 }
 
 /// The `body.options` object, we only need the raw body language.

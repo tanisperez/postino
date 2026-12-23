@@ -5,7 +5,7 @@ use crate::key_value::KeyValue;
 /// The body of a [`crate::Request`], as edited before interpolation.
 ///
 /// Mirrors the `body <type>` section of the `.postino` format: `json`, `text` and `xml` are raw
-/// text, `form` is a list of urlencoded fields.
+/// text, `form` is a list of urlencoded fields, `binary` is the path of a file.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Body {
     /// No body.
@@ -23,6 +23,17 @@ pub enum Body {
     /// A `multipart/form-data` body. A field whose value starts with `@` sends the file at that
     /// path (see [`multipart_value`]).
     Multipart(Vec<KeyValue>),
+    /// The contents of the file at this path, sent as they are. The path may hold `{{ }}`
+    /// placeholders; a relative one starts at the workspace folder. Empty until a file is chosen.
+    Binary(String),
+}
+
+/// The `Content-Type` of a [`Body::Binary`] file, guessed from the extension of `path`:
+/// `application/octet-stream` when it says nothing.
+pub fn file_content_type(path: &str) -> &'static str {
+    mime_guess::from_path(path)
+        .first_raw()
+        .unwrap_or("application/octet-stream")
 }
 
 /// What the value of a [`Body::Multipart`] field sends.
@@ -54,6 +65,18 @@ mod tests {
         assert_eq!(multipart_value("plain"), MultipartValue::Text("plain"));
         assert_eq!(multipart_value("@a/b.png"), MultipartValue::File("a/b.png"));
         assert_eq!(multipart_value("@@handle"), MultipartValue::Text("@handle"));
+    }
+
+    #[test]
+    fn a_file_content_type_comes_from_its_extension() {
+        assert_eq!(file_content_type("a/photo.PNG"), "image/png");
+        assert_eq!(file_content_type("report.pdf"), "application/pdf");
+        assert_eq!(file_content_type("noextension"), "application/octet-stream");
+        assert_eq!(
+            file_content_type("a.unknownext"),
+            "application/octet-stream"
+        );
+        assert_eq!(file_content_type(""), "application/octet-stream");
     }
 
     #[test]

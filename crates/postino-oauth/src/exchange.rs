@@ -229,7 +229,7 @@ pub(crate) fn mask_request(request: &ResolvedRequest) -> ResolvedRequest {
                 .join("&");
             ResolvedBody::Bytes(masked.into_bytes())
         }
-        ResolvedBody::None => ResolvedBody::None,
+        body @ (ResolvedBody::None | ResolvedBody::File(_)) => body.clone(),
     };
     ResolvedRequest {
         method: request.method.clone(),
@@ -293,7 +293,7 @@ pub(crate) mod tests {
     fn body(request: &ResolvedRequest) -> String {
         match &request.body {
             ResolvedBody::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
-            ResolvedBody::None => String::new(),
+            ResolvedBody::None | ResolvedBody::File(_) => String::new(),
         }
     }
 

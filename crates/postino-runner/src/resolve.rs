@@ -7,12 +7,13 @@ use std::path::{Path, PathBuf};
 
 use postino_core::{
     ApiKeyLocation, Auth, Body, KeyValue, MultipartValue, Request, ResolvedBody, ResolvedField,
-    ResolvedRequest, TemplateWarning, VarScope, functions, interpolate, multipart_value,
+    ResolvedRequest, TemplateWarning, VarScope, file_content_type, functions, interpolate,
+    multipart_value,
 };
 
-/// What to do with the files of a multipart body.
+/// What to do with the files of a multipart or binary body.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum MultipartFiles<'a> {
+pub(crate) enum BodyFiles<'a> {
     /// Read them, a relative path starting at this folder (the workspace), at the current
     /// directory without one.
     Read(Option<&'a Path>),
@@ -24,11 +25,11 @@ pub(crate) enum MultipartFiles<'a> {
 /// along the way. This never fails: an unresolved marker is left as is in the output and reported
 /// as a warning instead.
 ///
-/// The third value is why a file of a multipart body could not be read. Nothing can be sent then.
+/// The third value is why a file of the body could not be read. Nothing can be sent then.
 pub(crate) fn resolve(
     request: &Request,
     scope: &VarScope,
-    files: MultipartFiles<'_>,
+    files: BodyFiles<'_>,
 ) -> (ResolvedRequest, Vec<TemplateWarning>, Option<String>) {
     let mut warnings = Vec::new();
 
@@ -64,6 +65,19 @@ pub(crate) fn resolve(
                 (ResolvedBody::None, headers)
             }
         },
+        Body::Binary(path) => {
+            let path = interpolate(path, scope);
+            warnings.extend(path.warnings);
+            let path = path.text.trim();
+            match binary_body(path, files) {
+                Ok(ResolvedBody::None) => (ResolvedBody::None, headers),
+                Ok(body) => (body, with_content_type(headers, file_content_type(path))),
+                Err(error) => {
+                    file_error = Some(error);
+                    (ResolvedBody::None, headers)
+                }
+            }
+        }
         body => (
             resolve_body(body, scope, &mut warnings),
             apply_default_content_type(headers, body),
@@ -79,12 +93,30 @@ pub(crate) fn resolve(
     (resolved, warnings, file_error)
 }
 
+/// The body that sends the file at `path`, already interpolated. Fails when no file was chosen or
+/// it cannot be read; a preview names the file instead.
+fn binary_body(path: &str, files: BodyFiles<'_>) -> Result<ResolvedBody, String> {
+    match files {
+        BodyFiles::Names if path.is_empty() => Ok(ResolvedBody::None),
+        BodyFiles::Names => Ok(ResolvedBody::File(path.into())),
+        BodyFiles::Read(_) if path.is_empty() => {
+            Err("no file was chosen for the binary body".to_string())
+        }
+        BodyFiles::Read(base) => {
+            let full = body_file_path(path, base);
+            std::fs::read(&full)
+                .map(ResolvedBody::Bytes)
+                .map_err(|error| format!("cannot read {} for the body: {error}", full.display()))
+        }
+    }
+}
+
 /// Encodes the enabled fields of a multipart body, returning the bytes and the `Content-Type`
 /// with its boundary. Fails on a file that cannot be read.
 fn multipart_body(
     fields: &[KeyValue],
     scope: &VarScope,
-    files: MultipartFiles<'_>,
+    files: BodyFiles<'_>,
     warnings: &mut Vec<TemplateWarning>,
 ) -> Result<(Vec<u8>, String), String> {
     /// One part, ready to encode: its name, file name and contents.
@@ -107,9 +139,9 @@ fn multipart_body(
                     |name| name.to_string_lossy().into_owned(),
                 );
                 let content = match files {
-                    MultipartFiles::Names => Vec::new(),
-                    MultipartFiles::Read(base) => {
-                        let full = multipart_path(path, base);
+                    BodyFiles::Names => Vec::new(),
+                    BodyFiles::Read(base) => {
+                        let full = body_file_path(path, base);
                         std::fs::read(&full).map_err(|error| {
                             format!(
                                 "cannot read {} for the field {}: {error}",
@@ -168,8 +200,8 @@ fn multipart_body(
     Ok((bytes, format!("multipart/form-data; boundary={boundary}")))
 }
 
-/// The path of a multipart file: relative ones start at `base`.
-fn multipart_path(path: &str, base: Option<&Path>) -> PathBuf {
+/// The path of a body file: relative ones start at `base`.
+fn body_file_path(path: &str, base: Option<&Path>) -> PathBuf {
     let path = Path::new(path);
     match base {
         Some(base) if path.is_relative() => base.join(path),
@@ -406,8 +438,8 @@ fn resolve_body(
                 .join("&");
             ResolvedBody::Bytes(encoded.into_bytes())
         }
-        // Encoded by `multipart_body`, which can fail.
-        Body::Multipart(_) => ResolvedBody::None,
+        // Built by `multipart_body` and `binary_body`, which can fail.
+        Body::Multipart(_) | Body::Binary(_) => ResolvedBody::None,
     }
 }
 
@@ -430,10 +462,15 @@ fn form_encode(input: &str) -> String {
 
 /// Sets a default `Content-Type` header when the body implies one (`json`, `xml`, `form`) and
 /// the user did not already set one (a case-insensitive match against the enabled headers).
-fn apply_default_content_type(mut headers: Vec<ResolvedField>, body: &Body) -> Vec<ResolvedField> {
-    let Some(default) = default_content_type(body) else {
-        return headers;
-    };
+fn apply_default_content_type(headers: Vec<ResolvedField>, body: &Body) -> Vec<ResolvedField> {
+    match default_content_type(body) {
+        Some(default) => with_content_type(headers, default),
+        None => headers,
+    }
+}
+
+/// Adds `default` as the `Content-Type` unless `headers` already has a `Content-Type`.
+fn with_content_type(mut headers: Vec<ResolvedField>, default: &str) -> Vec<ResolvedField> {
     let already_set = headers
         .iter()
         .any(|header| header.name.eq_ignore_ascii_case("content-type"));
@@ -454,7 +491,8 @@ fn default_content_type(body: &Body) -> Option<&'static str> {
         Body::Json(_) => Some("application/json"),
         Body::Xml(_) => Some("application/xml"),
         Body::Form(_) => Some("application/x-www-form-urlencoded"),
-        Body::Text(_) | Body::Multipart(_) | Body::None => None,
+        // `Binary` gets its file's type in `resolve`.
+        Body::Text(_) | Body::Multipart(_) | Body::Binary(_) | Body::None => None,
     }
 }
 
@@ -467,7 +505,7 @@ mod tests {
 
     /// [`super::resolve`], for tests about anything but multipart files.
     fn resolve(request: &Request, scope: &VarScope) -> (ResolvedRequest, Vec<TemplateWarning>) {
-        let (resolved, warnings, _) = super::resolve(request, scope, MultipartFiles::Names);
+        let (resolved, warnings, _) = super::resolve(request, scope, BodyFiles::Names);
         (resolved, warnings)
     }
 
@@ -504,7 +542,7 @@ mod tests {
         };
 
         let (resolved, warnings, error) =
-            super::resolve(&request, &scope, MultipartFiles::Read(Some(dir.path())));
+            super::resolve(&request, &scope, BodyFiles::Read(Some(dir.path())));
 
         assert_eq!(error, None);
         assert!(warnings.is_empty());
@@ -537,7 +575,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let request = multipart_request(vec![KeyValue::new("doc", "@missing.bin")]);
         let (resolved, _, error) =
-            super::resolve(&request, &scope(), MultipartFiles::Read(Some(dir.path())));
+            super::resolve(&request, &scope(), BodyFiles::Read(Some(dir.path())));
         assert_eq!(resolved.body, ResolvedBody::None);
         let error = error.expect("an error");
         assert!(
@@ -549,12 +587,67 @@ mod tests {
     #[test]
     fn multipart_names_never_read_the_file() {
         let request = multipart_request(vec![KeyValue::new("doc", "@/no/such/file.png")]);
-        let (resolved, _, error) = super::resolve(&request, &scope(), MultipartFiles::Names);
+        let (resolved, _, error) = super::resolve(&request, &scope(), BodyFiles::Names);
         assert_eq!(error, None);
         let ResolvedBody::Bytes(bytes) = &resolved.body else {
             panic!("expected bytes");
         };
         assert!(String::from_utf8_lossy(bytes).contains("filename=\"file.png\""));
+    }
+
+    fn binary_request(path: &str) -> Request {
+        let mut request = Request {
+            url: "https://x".to_string(),
+            ..Request::default()
+        };
+        request.body = Body::Binary(path.to_string());
+        request
+    }
+
+    #[test]
+    fn binary_sends_the_bytes_of_the_file_with_its_type() {
+        let dir = tempfile::tempdir().expect("dir");
+        std::fs::write(dir.path().join("a.png"), [0u8, 255, 13, 10]).expect("write");
+        let vars = [KeyValue::new("name", "a")];
+        let scope = VarScope {
+            request_vars: &[],
+            session_env: &[],
+            environment: &vars,
+        };
+        let read = BodyFiles::Read(Some(dir.path()));
+        let mut request = binary_request("{{name}}.png");
+        let (resolved, warnings, error) = super::resolve(&request, &scope, read);
+        assert_eq!((warnings.len(), error), (0, None));
+        assert_eq!(resolved.body, ResolvedBody::Bytes(vec![0, 255, 13, 10]));
+        assert_eq!(resolved.headers[0].value, "image/png");
+
+        request.headers = vec![KeyValue::new("content-type", "image/x-mine")];
+        let (resolved, _, _) = super::resolve(&request, &scope, read);
+        assert_eq!(resolved.headers.len(), 1);
+        assert_eq!(resolved.headers[0].value, "image/x-mine");
+    }
+
+    #[test]
+    fn binary_reports_a_missing_or_unchosen_file() {
+        let dir = tempfile::tempdir().expect("dir");
+        for (path, expected) in [("missing.bin", "missing.bin"), (" ", "no file was chosen")] {
+            let (_, _, error) = super::resolve(
+                &binary_request(path),
+                &scope(),
+                BodyFiles::Read(Some(dir.path())),
+            );
+            let error = error.expect("an error");
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_binary_preview_names_the_file_without_reading_it() {
+        let (resolved, _, error) =
+            super::resolve(&binary_request("/no/such.pdf"), &scope(), BodyFiles::Names);
+        assert_eq!(error, None);
+        assert_eq!(resolved.body, ResolvedBody::File("/no/such.pdf".into()));
+        assert_eq!(resolved.headers[0].value, "application/pdf");
     }
 
     #[test]

@@ -183,6 +183,10 @@ fn map_body(body: &RawBody, issues: &mut Vec<RequestIssue>) -> Body {
             }
             Body::Multipart(out)
         }
+        RawBody::File(path) => {
+            issues.push(RequestIssue::BinaryFile);
+            Body::Binary(path.clone())
+        }
         RawBody::Other(kind) => {
             issues.push(RequestIssue::BodyUnsupported(kind.clone()));
             Body::None

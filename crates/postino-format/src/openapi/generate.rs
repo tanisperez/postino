@@ -431,7 +431,9 @@ fn build_request(
             build_body(&body.media_type, body.example.as_ref(), options.bodies);
         // Some specs declare an empty body on GET operations; a GET without one is the request.
         let empty = match &value {
-            Body::Json(text) | Body::Text(text) | Body::Xml(text) => text.is_empty(),
+            Body::Json(text) | Body::Text(text) | Body::Xml(text) | Body::Binary(text) => {
+                text.is_empty()
+            }
             Body::Form(fields) | Body::Multipart(fields) => fields.is_empty(),
             Body::None => true,
         };

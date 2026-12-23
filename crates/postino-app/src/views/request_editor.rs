@@ -50,6 +50,7 @@ use crate::views::components::{
 use crate::views::script_completion::{ScriptCompletionData, script_items, script_trigger};
 use crate::views::variable_hover::BodyMarkers;
 
+use super::body_file::{BinaryFile, FileTarget, build_path_input};
 use super::root::AppView;
 
 /// The Send button's key hint: `Cmd \u{21b5}` on macOS, `Ctrl \u{21b5}` elsewhere, matching
@@ -126,6 +127,8 @@ pub(crate) enum CompletionField {
     Value(RowKind, usize),
     /// A field of the Auth tab.
     Auth(AuthField),
+    /// The path of a Binary body.
+    BinaryPath,
 }
 
 /// One key-value row's live `gpui` input entities.
@@ -262,7 +265,7 @@ fn body_language(body: &Body) -> Option<(&str, telaio_editor::Language)> {
         Body::Json(text) => Some((text.as_str(), telaio_editor::Language::Json)),
         Body::Text(text) => Some((text.as_str(), telaio_editor::Language::PlainText)),
         Body::Xml(text) => Some((text.as_str(), telaio_editor::Language::Xml)),
-        Body::None | Body::Form(_) | Body::Multipart(_) => None,
+        Body::None | Body::Form(_) | Body::Multipart(_) | Body::Binary(_) => None,
     }
 }
 
@@ -339,6 +342,10 @@ pub(crate) struct RequestEditorEntities {
     form: KeyValueTableEntities,
     /// The inputs of the Auth tab, one per field of the request's auth kind, in display order.
     pub(crate) auth: Vec<(AuthField, Entity<InputState>)>,
+    /// The path input of a Binary body.
+    pub(crate) binary_path: Option<Entity<InputState>>,
+    /// What is known of the file of a Binary body (`views/body_file.rs`).
+    pub(crate) binary_file: Option<BinaryFile>,
     /// The Body tab's editor for a JSON, text or XML body: telaio's (#267).
     body_editor: Option<Entity<telaio_editor::EditorView>>,
     /// How the `{{ }}` markers resolve right now, refreshed on every render of the editor. Every
@@ -440,6 +447,9 @@ impl RequestEditorEntities {
                 set_input_if_changed(&entities.key, &row.key, window, cx);
                 set_input_if_changed(&entities.value, &row.value, window, cx);
             }
+        }
+        if let (Some(input), Body::Binary(path)) = (&self.binary_path, &request.body) {
+            set_input_if_changed(input, path, window, cx);
         }
         for (field, input) in &self.auth {
             set_input_if_changed(
@@ -544,6 +554,11 @@ impl RequestEditorEntities {
             }
             _ => KeyValueTableEntities::default(),
         };
+        self.binary_path = match &request.body {
+            Body::Binary(path) => Some(build_path_input(tab_id, path, window, cx)),
+            _ => None,
+        };
+        self.binary_file = None;
         self.auth = AuthKind::of(&request.auth)
             .fields()
             .iter()
@@ -898,6 +913,11 @@ impl AppView {
         cx: &mut Context<Self>,
     ) {
         let editor = &self.request_editor;
+        if let Some(input) = &editor.binary_path {
+            input.update(cx, |input, cx| {
+                input.set_placeholder(t!("request.body.file_placeholder"), window, cx);
+            });
+        }
         for table in [&editor.headers, &editor.query, &editor.form] {
             for row in &table.rows {
                 row.key.update(cx, |input, cx| {
@@ -980,6 +1000,7 @@ impl AppView {
             data.response = self.response_shapes.get(&tab_id).cloned();
         }
         self.sync_body_markers(cx);
+        self.sync_binary_file(&request.body, cx);
 
         // A code editor (the Body tab's JSON/Text/XML, Pre, Post, Docs) scrolls its own content and
         // needs a real, determinate height to fill: an ancestor `overflow_y_scroll()` container
@@ -1508,6 +1529,7 @@ impl AppView {
                     )))
                     .into_any_element()
             }
+            Body::Binary(path) => self.render_binary_body(tab_id, path, cx),
             Body::Json(_) | Body::Text(_) | Body::Xml(_) => {
                 render_boxed_editor(&self.request_editor.body_editor, cx)
             }
@@ -1519,10 +1541,18 @@ impl AppView {
             .child(
                 h_flex()
                     .items_center()
-                    .justify_between()
+                    .gap(px(8.0))
                     .py(px(8.0))
-                    .child(type_selector)
-                    .child(format_button),
+                    // Seven types do not fit a narrow pane: they scroll sideways.
+                    .child(
+                        h_flex()
+                            .id("body-type-scroll")
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_x_scroll()
+                            .child(div().flex_none().child(type_selector)),
+                    )
+                    .child(div().flex_none().child(format_button)),
             )
             .child(div().flex_1().min_h_0().child(body_content))
             .into_any_element()
@@ -1541,6 +1571,13 @@ impl AppView {
     ) -> AnyElement {
         let weak = cx.weak_entity();
         let context = self.request_editor.variable_context.clone();
+        let multipart = kind == RowKind::Form
+            && self
+                .state
+                .tabs
+                .active()
+                .and_then(|tab| tab.request())
+                .is_some_and(|request| matches!(request.body, Body::Multipart(_)));
         let mut table = KeyValueTable::new(("kv-table", kind as u8 as usize));
         for (index, (row, row_entities)) in rows.iter().zip(entities.rows.iter()).enumerate() {
             let toggle_weak = weak.clone();
@@ -1558,6 +1595,18 @@ impl AppView {
             .mask_all(kind == RowKind::Headers && is_sensitive_header(&row.key))
             .on_chip_click(define_variable_click(&weak, &context))
             .history(request_history(&weak));
+            // A Multipart value can be a file: a button picks it (#329).
+            let value = if multipart {
+                let pick_weak = weak.clone();
+                let pick_tab_id = tab_id.to_string();
+                value.on_pick_file(move |_, cx| {
+                    let _ = pick_weak.update(cx, |view, cx| {
+                        view.pick_body_file(&pick_tab_id, FileTarget::Multipart(index), cx);
+                    });
+                })
+            } else {
+                value
+            };
             // Tab in the last value adds a row, unless that row is still empty: then Tab moves
             // on as usual. A single-line input lets `IndentInline` (its Tab) bubble up to here.
             let is_last = index + 1 == rows.len();
@@ -1673,6 +1722,7 @@ impl AppView {
                 .iter()
                 .find(|(shown, _)| *shown == field)
                 .map(|(_, input)| input.clone()),
+            CompletionField::BinaryPath => editor.binary_path.clone(),
         }
     }
 
@@ -1720,6 +1770,9 @@ impl AppView {
         if editor.url.as_ref().is_some_and(focused) {
             return Some(CompletionField::Url);
         }
+        if editor.binary_path.as_ref().is_some_and(focused) {
+            return Some(CompletionField::BinaryPath);
+        }
         if let Some(index) = editor.headers.rows.iter().position(|row| focused(&row.key)) {
             return Some(CompletionField::Key(RowKind::Headers, index));
         }
@@ -1746,6 +1799,7 @@ impl AppView {
         let editor = &self.request_editor;
         editor.url.as_ref().is_some_and(focused)
             || editor.method_input.as_ref().is_some_and(focused)
+            || editor.binary_path.as_ref().is_some_and(focused)
             || editor.auth.iter().any(|(_, input)| focused(input))
             || [RowKind::Headers, RowKind::Query, RowKind::Form]
                 .into_iter()

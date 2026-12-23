@@ -43,6 +43,9 @@ pub fn build_request(method: Method, args: &RequestArgs) -> Result<Request, CliE
         Body::Json(json.clone())
     } else if let Some(data) = &args.data {
         Body::Text(read_data(data)?)
+    } else if let Some(path) = &args.data_binary {
+        // Absolute, like the files of `-F`: the runner reads relative ones from the workspace.
+        Body::Binary(context::absolute(path).display().to_string())
     } else if !args.form.is_empty() {
         Body::Multipart(
             args.form
@@ -335,6 +338,19 @@ mod tests {
         )
         .expect("data");
         assert_eq!(data.body, Body::Text("from a file".into()));
+
+        let binary = build_request(
+            Method::Post,
+            &RequestArgs {
+                data_binary: Some("photo.png".into()),
+                ..args("u")
+            },
+        )
+        .expect("binary");
+        let Body::Binary(path) = binary.body else {
+            panic!("not binary");
+        };
+        assert!(Path::new(&path).is_absolute());
 
         let form = build_request(
             Method::Post,

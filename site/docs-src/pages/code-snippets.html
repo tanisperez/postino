@@ -25,6 +25,7 @@ description: Turn any Postino request into a curl command, a JavaScript fetch ca
     <li>Only enabled headers are included, plus the automatic <code>Content-Type</code> for JSON, XML and form bodies.</li>
     <li>The <a href="requests.html#authentication">Auth tab</a> is included as the request sends it: the <code>Authorization</code> header of Basic and Bearer, and the header or query parameter of an API key.</li>
     <li>With OAuth 2.0, the snippet carries the token Postino holds for the active environment, in the header or query parameter of the profile. When there is none yet, or it has expired, the snippet shows <code>&lt;access token&gt;</code> in its place: send the request once to get a token. The Code dialog never signs in.</li>
+    <li>A binary body names its file: cURL sends it with <code>--data-binary</code>, Python opens it, and JavaScript reads it with Node's <code>readFile</code>.</li>
     <li>A form body is written field by field, in the style of each language.</li>
     <li>Scripts are <strong>not</strong> run. Variables that only a pre-request script would set stay as <code>{{name}}</code> in the snippet, and so does any unknown variable.</li>
 </ul>
@@ -83,7 +84,7 @@ response = requests.request(
 )
 ```
 <h3 id="postino-cli">Postino CLI</h3>
-<p>A <a href="command-line.html#one-off-requests">one-off request</a> of the <code>postino</code> command. A standard method is its own command, such as <code>postino post</code>, and any other goes through <code>postino http METHOD</code>. Every header is a <code>-H</code>, the <code>Authorization</code> header of the Auth tab included, so the command sends exactly what the request sends. A multipart body becomes one <code>-F</code> per field, with <code>@file</code> for files. Any other body, a form one included, is a single <code>-d</code> next to its <code>Content-Type</code> header; a body that starts with <code>@</code> is piped in with <code>-d @-</code>, since <code>-d @file</code> reads a file.</p>
+<p>A <a href="command-line.html#one-off-requests">one-off request</a> of the <code>postino</code> command. A standard method is its own command, such as <code>postino post</code>, and any other goes through <code>postino http METHOD</code>. Every header is a <code>-H</code>, the <code>Authorization</code> header of the Auth tab included, so the command sends exactly what the request sends. A multipart body becomes one <code>-F</code> per field, with <code>@file</code> for files, and a binary body <code>--data-binary @file</code>. Any other body, a form one included, is a single <code>-d</code> next to its <code>Content-Type</code> header; a body that starts with <code>@</code> is piped in with <code>-d @-</code>, since <code>-d @file</code> reads a file.</p>
 ```text
 postino post \
   'https://api.example.com/users' \

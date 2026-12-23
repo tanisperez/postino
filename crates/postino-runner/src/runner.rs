@@ -17,7 +17,7 @@ use postino_oauth::{
 };
 use postino_script::{PostContext, PreContext, ScriptEngine};
 
-use crate::resolve::{MultipartFiles, resolve};
+use crate::resolve::{BodyFiles, resolve};
 use crate::result::{FailedStage, RunResult};
 use crate::script_bridge::{
     apply_script_request, resolved_to_script_request, to_script_request, to_script_response,
@@ -32,7 +32,7 @@ use crate::session_env::SessionEnv;
 pub struct Runner {
     engine: Arc<dyn ScriptEngine>,
     options: SendOptions,
-    /// Where the relative paths of multipart files start: the workspace.
+    /// Where the relative paths of body files start: the workspace.
     base_dir: Option<PathBuf>,
     /// The workspace's OAuth 2.0 profiles and where their tokens live.
     oauth: OAuthConfig,
@@ -217,7 +217,7 @@ impl Runner {
         }
     }
 
-    /// Makes the relative paths of multipart files start at `base_dir`, the workspace folder.
+    /// Makes the relative paths of body files start at `base_dir`, the workspace folder.
     #[must_use]
     pub fn with_base_dir(mut self, base_dir: Option<PathBuf>) -> Self {
         self.base_dir = base_dir;
@@ -428,7 +428,7 @@ impl Runner {
         let (resolved, warnings, file_error) = resolve(
             &working_request,
             &scope,
-            MultipartFiles::Read(self.base_dir.as_deref()),
+            BodyFiles::Read(self.base_dir.as_deref()),
         );
         log::trace!(
             "interpolated in {} us, {} warnings",
@@ -568,7 +568,8 @@ fn oauth_token_profiles(request: &Request, vars: &VarScope) -> Vec<String> {
     match &request.body {
         postino_core::Body::Json(text)
         | postino_core::Body::Text(text)
-        | postino_core::Body::Xml(text) => texts.push(text),
+        | postino_core::Body::Xml(text)
+        | postino_core::Body::Binary(text) => texts.push(text),
         postino_core::Body::Form(fields) | postino_core::Body::Multipart(fields) => {
             for field in fields.iter().filter(|field| field.enabled) {
                 texts.push(&field.key);

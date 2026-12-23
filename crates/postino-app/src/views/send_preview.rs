@@ -297,6 +297,7 @@ fn render_summary(preview: &SendPreview, view: &AppView, cx: &App) -> AnyElement
         BodySummary::Text => body_label(&t!("request.body.text")),
         BodySummary::Form => body_label(&t!("request.body.form_urlencoded")),
         BodySummary::Multipart => body_label(&t!("request.body.form")),
+        BodySummary::Binary => body_label(&t!("request.body.binary")),
     };
     let scripts = match (preview.pre_script, preview.post_script) {
         (false, false) => t!("response.preview.no_scripts"),

@@ -73,6 +73,7 @@ Creates a user. Needs an admin token.
         <tr><td><code>::: body xml</code></td><td>Raw XML text</td></tr>
         <tr><td><code>::: body form</code></td><td>URL-encoded form fields, <code>key = value</code> lines</td></tr>
         <tr><td><code>::: body multipart</code></td><td><code>multipart/form-data</code> fields, <code>key = value</code> lines; <code>@path</code> sends a file, <code>@@text</code> is the text <code>@text</code></td></tr>
+        <tr><td><code>::: body binary</code></td><td>One line: the path of the file to send, relative to the workspace folder or absolute</td></tr>
         <tr><td><code>::: pre</code></td><td>Pre-request JavaScript</td></tr>
         <tr><td><code>::: post</code></td><td>Post-response JavaScript</td></tr>
         <tr><td><code>::: docs</code></td><td>Free notes in Markdown, never sent</td></tr>
@@ -81,7 +82,7 @@ Creates a user. Needs an admin token.
 <ul>
     <li>Kinds are case sensitive: <code>::: Query</code> is an error.</li>
     <li>Each kind appears at most once. A second <code>::: body</code>, even of another type, is an error.</li>
-    <li><code>query</code>, <code>pre</code>, <code>post</code> and <code>docs</code> take no argument. <code>body</code> requires exactly one: <code>json</code>, <code>text</code>, <code>xml</code> or <code>form</code>. <code>auth</code> requires exactly one too: <code>basic</code>, <code>bearer</code>, <code>apikey</code> or <code>oauth2</code>.</li>
+    <li><code>query</code>, <code>pre</code>, <code>post</code> and <code>docs</code> take no argument. <code>body</code> requires exactly one: <code>json</code>, <code>text</code>, <code>xml</code>, <code>form</code>, <code>multipart</code> or <code>binary</code>. <code>auth</code> requires exactly one too: <code>basic</code>, <code>bearer</code>, <code>apikey</code> or <code>oauth2</code>.</li>
     <li>A section's content is every line up to the next marker or the end of the file. Blank lines at the end of a section are dropped; blank lines inside it are kept.</li>
     <li>Blank lines between sections are ignored. Any other line where a section marker is expected is an error.</li>
     <li>Sections can be written in any order. Postino writes them in a fixed order (see below).</li>
@@ -175,7 +176,7 @@ Accept: */*
         <tr><td><code>expected a section marker</code></td><td>A line that is not a marker where a section should start, typically a body without its <code>::: body</code> line.</td></tr>
         <tr><td><code>unknown section kind</code></td><td>A marker other than <code>query</code>, <code>body</code>, <code>pre</code>, <code>post</code> or <code>docs</code>, or the wrong case.</td></tr>
         <tr><td><code>duplicated section</code></td><td>The same kind twice.</td></tr>
-        <tr><td><code>missing body type</code>, <code>unknown body type</code></td><td><code>::: body</code> alone, or with a type other than <code>json</code>, <code>text</code>, <code>xml</code> or <code>form</code>.</td></tr>
+        <tr><td><code>missing body type</code>, <code>unknown body type</code></td><td><code>::: body</code> alone, or with a type other than <code>json</code>, <code>text</code>, <code>xml</code>, <code>form</code>, <code>multipart</code> or <code>binary</code>.</td></tr>
         <tr><td><code>section "pre" does not take an argument</code></td><td>An argument after <code>query</code>, <code>pre</code>, <code>post</code> or <code>docs</code>.</td></tr>
     </tbody>
 </table></div>

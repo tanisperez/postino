@@ -29,6 +29,8 @@ pub enum BodyKind {
     Form,
     /// A `multipart/form-data` body.
     Multipart,
+    /// The contents of a file.
+    Binary,
 }
 
 impl BodyKind {
@@ -41,17 +43,19 @@ impl BodyKind {
             Body::Xml(_) => BodyKind::Xml,
             Body::Form(_) => BodyKind::Form,
             Body::Multipart(_) => BodyKind::Multipart,
+            Body::Binary(_) => BodyKind::Binary,
         }
     }
 
     /// Every kind, in the order the body type selector lists them.
-    pub const ALL: [BodyKind; 6] = [
+    pub const ALL: [BodyKind; 7] = [
         BodyKind::None,
         BodyKind::Json,
         BodyKind::Text,
         BodyKind::Xml,
         BodyKind::Form,
         BodyKind::Multipart,
+        BodyKind::Binary,
     ];
 
     /// The label shown in the body type selector.
@@ -63,6 +67,7 @@ impl BodyKind {
             BodyKind::Xml => "XML".to_string(),
             BodyKind::Form => t!("request.body.form_urlencoded").into_owned(),
             BodyKind::Multipart => "Multipart".to_string(),
+            BodyKind::Binary => t!("request.body.binary").into_owned(),
         }
     }
 }
@@ -76,6 +81,8 @@ pub struct BodyStash {
     text: Option<String>,
     /// The fields of the last Form or Multipart body.
     form: Option<Vec<KeyValue>>,
+    /// The path of the last Binary body.
+    file: Option<String>,
 }
 
 impl BodyStash {
@@ -89,7 +96,7 @@ impl BodyStash {
             .flatten()
             .map(|row| row.key.len() + row.value.len() + 16)
             .sum();
-        text + form
+        text + form + self.file.as_ref().map_or(0, String::len)
     }
 }
 
@@ -99,13 +106,14 @@ impl BodyStash {
 /// JSON, Text and XML share one raw text, since they are all plain strings under the hood:
 /// switching from JSON to Text (for example, while writing a body that is not valid JSON yet)
 /// keeps what was typed. Form and Multipart share their fields the same way. Fields cannot be
-/// recovered from raw text nor the other way round,
+/// recovered from raw text nor the other way round, and neither can the path of a Binary body,
 /// so each keeps its own content in `stash`: switching from Form to JSON and back brings the
 /// fields back, and from JSON to None and back brings the text back.
 pub fn set_body_kind(request: &mut Request, kind: BodyKind, stash: &mut BodyStash) {
     match std::mem::take(&mut request.body) {
         Body::Json(text) | Body::Text(text) | Body::Xml(text) => stash.text = Some(text),
         Body::Form(rows) | Body::Multipart(rows) => stash.form = Some(rows),
+        Body::Binary(path) => stash.file = Some(path),
         Body::None => {}
     }
     request.body = match kind {
@@ -115,6 +123,7 @@ pub fn set_body_kind(request: &mut Request, kind: BodyKind, stash: &mut BodyStas
         BodyKind::Xml => Body::Xml(stash.text.take().unwrap_or_default()),
         BodyKind::Form => Body::Form(stash.form.take().unwrap_or_default()),
         BodyKind::Multipart => Body::Multipart(stash.form.take().unwrap_or_default()),
+        BodyKind::Binary => Body::Binary(stash.file.take().unwrap_or_default()),
     };
 }
 
@@ -124,7 +133,7 @@ pub fn set_body_kind(request: &mut Request, kind: BodyKind, stash: &mut BodyStas
 pub fn set_body_text(request: &mut Request, text: String) {
     match &mut request.body {
         Body::Json(existing) | Body::Text(existing) | Body::Xml(existing) => *existing = text,
-        Body::None | Body::Form(_) | Body::Multipart(_) => {}
+        Body::None | Body::Form(_) | Body::Multipart(_) | Body::Binary(_) => {}
     }
 }
 
@@ -470,5 +479,18 @@ mod tests {
         let edited = vec![kv("c", ""), kv("b", "")];
         assert_eq!(shown_sort(&edited, last), None);
         assert_eq!(shown_sort(&sorted, None), None);
+    }
+
+    #[test]
+    fn a_binary_body_keeps_its_path_apart_from_the_text() {
+        let mut request = Request {
+            body: Body::Binary("a.png".to_string()),
+            ..Request::default()
+        };
+        let mut stash = BodyStash::default();
+        set_body_kind(&mut request, BodyKind::Json, &mut stash);
+        assert_eq!(request.body, Body::Json(String::new()));
+        set_body_kind(&mut request, BodyKind::Binary, &mut stash);
+        assert_eq!(request.body, Body::Binary("a.png".to_string()));
     }
 }

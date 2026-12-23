@@ -216,6 +216,7 @@ fn body_hash(body: &Body) -> String {
         Body::Json(text) => format!("json\n{text}"),
         Body::Text(text) => format!("text\n{text}"),
         Body::Xml(text) => format!("xml\n{text}"),
+        Body::Binary(path) => format!("binary\n{path}"),
         Body::Form(fields) | Body::Multipart(fields) => {
             let mut text = "form\n".to_string();
             for field in fields {

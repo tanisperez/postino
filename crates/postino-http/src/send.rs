@@ -648,6 +648,10 @@ fn build_http_request(
     let body = match &request.body {
         ResolvedBody::None => Vec::new(),
         ResolvedBody::Bytes(bytes) => bytes.clone(),
+        // The runner reads the file before sending; only previews keep its path.
+        ResolvedBody::File(path) => {
+            return Err(HttpError::InvalidRequest(format!("{path} was not read")));
+        }
     };
 
     builder

@@ -52,7 +52,7 @@ pub enum ParseErrorKind {
     #[error("missing body type, expected \"::: body <type>\"")]
     MissingBodyType,
     /// `::: body <type>` uses a type that is not `json`, `text`, `xml` or `form`.
-    #[error("unknown body type {0:?}, expected json, text, xml, form or multipart")]
+    #[error("unknown body type {0:?}, expected json, text, xml, form, multipart or binary")]
     UnknownBodyType(String),
     /// `::: auth` was written without a type.
     #[error("missing auth type, expected \"::: auth <type>\"")]
@@ -288,6 +288,7 @@ fn parse_body_section(
         "xml" => Ok(Body::Xml(join_content(content))),
         "form" => Ok(Body::Form(parse_key_value_lines(content))),
         "multipart" => Ok(Body::Multipart(parse_key_value_lines(content))),
+        "binary" => Ok(Body::Binary(join_content(content).trim().to_string())),
         other => Err(ParseError {
             line: marker_line,
             kind: ParseErrorKind::UnknownBodyType(other.to_string()),
@@ -547,6 +548,7 @@ pub(crate) fn build_sections(request: &Request) -> Vec<(String, Vec<String>)> {
         Body::None => None,
         Body::Json(text) => Some(("json", split_raw(text))),
         Body::Text(text) => Some(("text", split_raw(text))),
+        Body::Binary(path) => Some(("binary", split_raw(path))),
         Body::Xml(text) => Some(("xml", split_raw(text))),
         Body::Form(fields) => Some((
             "form",
@@ -612,6 +614,17 @@ fn write_header_line(out: &mut String, entry: &KeyValue) {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+
+    #[test]
+    fn a_binary_body_is_the_path_of_a_file() {
+        let text = "PUT https://x/a\n\n::: body binary\nimg/a b.png\n";
+        let request = parse(text).expect("parse");
+        assert_eq!(request.body, Body::Binary("img/a b.png".to_string()));
+        assert_eq!(serialize(&request), text);
+        let empty = parse("PUT https://x/a\n\n::: body binary\n").expect("parse");
+        assert_eq!(empty.body, Body::Binary(String::new()));
+        assert_eq!(parse(&serialize(&empty)).expect("parse"), empty);
+    }
 
     #[test]
     fn a_multipart_body_round_trips() {

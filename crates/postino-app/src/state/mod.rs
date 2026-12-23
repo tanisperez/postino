@@ -5,6 +5,7 @@
 
 pub mod about;
 pub mod auth_edit;
+pub mod body_file;
 pub mod completion;
 pub mod config;
 pub mod console;

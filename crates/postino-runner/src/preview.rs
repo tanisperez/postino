@@ -10,7 +10,7 @@ use postino_core::{
     variable_spans,
 };
 
-use crate::resolve::{MultipartFiles, resolve};
+use crate::resolve::{BodyFiles, resolve};
 use crate::session_env::SessionEnv;
 
 /// Where an [`UnknownVariable`] was found in the request.
@@ -65,7 +65,7 @@ pub fn preview(request: &Request, environment: &Environment, session_env: &Sessi
         session_env: session_env.as_slice(),
         environment: &environment.variables,
     };
-    let (resolved, warnings, _) = resolve(request, &scope, MultipartFiles::Names);
+    let (resolved, warnings, _) = resolve(request, &scope, BodyFiles::Names);
     let unknown_variables = find_unknown_variables(request, &scope);
     Preview {
         resolved,
@@ -131,7 +131,7 @@ pub fn used_variables(request: &Request) -> Vec<UsedVariable> {
         Auth::OAuth2 { scope, .. } => scan(scope, VariableLocation::Auth),
     }
     match &request.body {
-        Body::Json(text) | Body::Text(text) | Body::Xml(text) => {
+        Body::Json(text) | Body::Text(text) | Body::Xml(text) | Body::Binary(text) => {
             scan(text, VariableLocation::Body);
         }
         Body::Form(fields) | Body::Multipart(fields) => {

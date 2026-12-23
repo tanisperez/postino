@@ -406,6 +406,7 @@ impl AppView {
             if window.is_window_active() {
                 view.refresh_environments();
                 view.refresh_git_branch();
+                view.recheck_binary_file();
                 // Reads the status again, and fetches when it is due. Never while Git is off.
                 if view.feature_on(crate::state::features::Feature::Git) {
                     view.git

@@ -25,7 +25,7 @@ description: Reference of every global available to Postino pre-request and post
     <tbody>
         <tr><td><code>req.method</code></td><td>string</td><td>The method, such as <code>"GET"</code>.</td></tr>
         <tr><td><code>req.url</code></td><td>string</td><td>The URL.</td></tr>
-        <tr><td><code>req.body</code></td><td>string</td><td>The body text. A form body reads as <code>key=value&amp;key2=value2</code>, not yet percent-encoded. A request without a body reads as <code>""</code>.</td></tr>
+        <tr><td><code>req.body</code></td><td>string</td><td>The body text. A form body reads as <code>key=value&amp;key2=value2</code>, not yet percent-encoded, and a binary body as the path of its file. A request without a body reads as <code>""</code>.</td></tr>
         <tr><td><code>req.headers.get(name)</code></td><td>string or <code>undefined</code></td><td>The value of the first enabled header with that name, ignoring case.</td></tr>
         <tr><td><code>req.headers.set(name, value)</code></td><td></td><td>Replaces the value of the header with that name (ignoring case, keeping its original spelling), or adds it.</td></tr>
         <tr><td><code>req.headers.remove(name)</code></td><td></td><td>Removes every enabled header with that name, ignoring case.</td></tr>

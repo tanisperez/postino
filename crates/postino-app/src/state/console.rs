@@ -558,6 +558,7 @@ fn network_tree(
     let request_body = match &request.body {
         ResolvedBody::None => TreeValue::Null,
         ResolvedBody::Bytes(bytes) => body_value(bytes),
+        ResolvedBody::File(path) => TreeValue::String(path.to_string()),
     };
     let request_value = TreeValue::object(vec![
         ("method", TreeValue::String(request.method.to_string())),

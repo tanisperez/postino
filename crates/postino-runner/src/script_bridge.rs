@@ -44,6 +44,7 @@ pub(crate) fn resolved_to_script_request(resolved: &ResolvedRequest) -> ScriptRe
         body: match &resolved.body {
             ResolvedBody::None => String::new(),
             ResolvedBody::Bytes(bytes) => String::from_utf8_lossy(bytes).into_owned(),
+            ResolvedBody::File(path) => path.to_string(),
         },
     }
 }
@@ -105,11 +106,11 @@ fn merge_back(original: &[KeyValue], script_fields: Vec<KeyValue>) -> Vec<KeyVal
     merged
 }
 
-/// The text a pre script sees for `req.body`.
+/// The text a pre script sees for `req.body`: the path of the file for a binary body.
 fn body_to_script_text(body: &Body) -> String {
     match body {
         Body::None => String::new(),
-        Body::Json(text) | Body::Text(text) | Body::Xml(text) => text.clone(),
+        Body::Json(text) | Body::Text(text) | Body::Xml(text) | Body::Binary(text) => text.clone(),
         Body::Form(fields) | Body::Multipart(fields) => join_form(&enabled_entries(fields)),
     }
 }
@@ -125,6 +126,7 @@ fn body_from_script_text(original: &Body, text: String) -> Body {
         Body::Json(_) => Body::Json(text),
         Body::Text(_) => Body::Text(text),
         Body::Xml(_) => Body::Xml(text),
+        Body::Binary(_) => Body::Binary(text),
         Body::Form(fields) => Body::Form(merge_back(fields, split_form(&text))),
         Body::Multipart(fields) => Body::Multipart(merge_back(fields, split_form(&text))),
     }

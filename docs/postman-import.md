@@ -24,7 +24,8 @@ sanitized for every OS (Windows-reserved names and characters, leading dots, tra
 | Body mode `raw` (language json, xml or text, text by default) | `::: body json`, `xml` or `text` |
 | Body mode `urlencoded` | `::: body form` |
 | Body mode `formdata` | `::: body multipart`, a file field as `@path` |
-| Body modes `file` and `graphql` | Imported as an empty body, with a warning |
+| Body mode `file` | `::: body binary` with its `src` path, and a note to check it |
+| Body mode `graphql` | Imported as an empty body, with a warning |
 | Auth `bearer`, `basic` and `apikey` (header or query location) | `::: auth` section |
 | Auth `oauth2` | An OAuth profile (`oauth_import::ProfileBuilder`), `::: auth oauth2`; secrets in clear go to `.local.env`, the stored token is dropped |
 | Description | `::: docs` section |

@@ -79,7 +79,7 @@ pub fn request_location<'a>(
                 (Some("auth"), _) => (Some(RequestTab::Auth), false),
                 (Some("body"), kind) => (
                     Some(RequestTab::Body),
-                    !matches!(kind, Some("form" | "multipart")),
+                    !matches!(kind, Some("form" | "multipart" | "binary")),
                 ),
                 (Some("pre"), _) => (Some(RequestTab::Pre), true),
                 (Some("post"), _) => (Some(RequestTab::Post), true),

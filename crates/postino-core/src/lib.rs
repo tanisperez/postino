@@ -20,7 +20,7 @@ mod response;
 pub mod secrets;
 
 pub use auth::{ApiKeyLocation, Auth};
-pub use body::{Body, MultipartValue, multipart_value};
+pub use body::{Body, MultipartValue, file_content_type, multipart_value};
 pub use environment::Environment;
 pub use functions::{Arg, FunctionError};
 pub use interpolate::{

@@ -56,7 +56,9 @@ pub(super) enum RawBody {
     Multipart(Vec<MultipartEntry>),
     /// A GraphQL query and its variables (JSON text, possibly empty).
     GraphQl { query: String, variables: String },
-    /// A kind Postino does not have (`sparql`, `file`, ...).
+    /// The path of a file sent as the body, empty when none was picked.
+    File(String),
+    /// A kind Postino does not have (`sparql`, ...).
     Other(String),
 }
 
@@ -215,6 +217,14 @@ fn bru_body(file: &BruFile, mode: &str) -> RawBody {
             query: text("body:graphql"),
             variables: text("body:graphql:vars"),
         },
+        "file" => RawBody::File(
+            file.dict("body:file")
+                .iter()
+                .filter(|pair| pair.enabled)
+                .find_map(|pair| multipart_entry(pair).files)
+                .and_then(|files| files.into_iter().next())
+                .unwrap_or_default(),
+        ),
         other => RawBody::Other(other.to_string()),
     }
 }
@@ -383,6 +393,14 @@ mod tests {
                 token: "{{token}}".to_string()
             }
         );
+    }
+
+    #[test]
+    fn a_file_body_is_the_selected_file() {
+        let file = parse_bru(
+            "body:file {\n  ~file: @file(a.bin) @contentType(x/y)\n  file: @file(b.png) @contentType(image/png)\n}\n",
+        );
+        assert_eq!(bru_body(&file, "file"), RawBody::File("b.png".to_string()));
     }
 
     #[test]
