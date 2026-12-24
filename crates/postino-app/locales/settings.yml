@@ -115,6 +115,31 @@ _version: 2
   es: "%{count} espacios"
   gl: "%{count} espazos"
   it: "%{count} spazi"
+"settings.editor.insert_spaces":
+  en: "Insert spaces"
+  es: "Insertar espacios"
+  gl: "Inserir espazos"
+  it: "Inserisci spazi"
+"settings.editor.insert_spaces_description":
+  en: "Tab inserts spaces in new request bodies and scripts. A text indented with tabs or spaces keeps its own style."
+  es: "Tab inserta espacios en los cuerpos y scripts nuevos. Un texto sangrado con tabuladores o espacios conserva su estilo."
+  gl: "Tab insire espazos nos corpos e scripts novos. Un texto sangrado con tabuladores ou espazos conserva o seu estilo."
+  it: "Tab inserisce spazi nei corpi e negli script nuovi. Un testo rientrato con tabulazioni o spazi mantiene il suo stile."
+"settings.window.title":
+  en: "Window"
+  es: "Ventana"
+  gl: "Xanela"
+  it: "Finestra"
+"settings.window.corners":
+  en: "Rounded corners"
+  es: "Esquinas redondeadas"
+  gl: "Esquinas redondeadas"
+  it: "Angoli arrotondati"
+"settings.window.corners_description":
+  en: "Linux only. Off, the window is square."
+  es: "Solo en Linux. Sin marcar, la ventana es cuadrada."
+  gl: "Só en Linux. Sen marcar, a xanela é cadrada."
+  it: "Solo su Linux. Se disattivato, la finestra è squadrata."
 "settings.tls.title":
   en: "TLS"
   es: "TLS"

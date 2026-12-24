@@ -3421,9 +3421,9 @@ dependencies = [
 
 [[package]]
 name = "heapless"
-version = "0.9.3"
+version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25ba4bd83f9415b58b4ed8dc5714c76e626a105be4646c02630ad730ad3b5aa4"
+checksum = "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2"
 dependencies = [
  "hash32",
  "stable_deref_trait",
@@ -3615,7 +3615,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.61.2",
 ]
 
 [[package]]
@@ -5963,7 +5963,7 @@ dependencies = [
 
 [[package]]
 name = "postino-app"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -6000,7 +6000,7 @@ dependencies = [
 
 [[package]]
 name = "postino-cli"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "chrono",
  "clap",
@@ -6024,7 +6024,7 @@ dependencies = [
 
 [[package]]
 name = "postino-core"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "base64 0.23.1",
  "fastrand",
@@ -6036,7 +6036,7 @@ dependencies = [
 
 [[package]]
 name = "postino-format"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "postino-core",
  "pretty_assertions",
@@ -6049,7 +6049,7 @@ dependencies = [
 
 [[package]]
 name = "postino-http"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "log",
  "native-tls",
@@ -6068,7 +6068,7 @@ dependencies = [
 
 [[package]]
 name = "postino-load"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "flate2",
  "krilla",
@@ -6088,7 +6088,7 @@ dependencies = [
 
 [[package]]
 name = "postino-oauth"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
@@ -6106,7 +6106,7 @@ dependencies = [
 
 [[package]]
 name = "postino-runner"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "log",
  "postino-core",
@@ -6123,7 +6123,7 @@ dependencies = [
 
 [[package]]
 name = "postino-script"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "postino-core",
  "pretty_assertions",
@@ -6135,7 +6135,7 @@ dependencies = [
 
 [[package]]
 name = "postino-workspace"
-version = "1.8.0-dev"
+version = "1.7.1-dev"
 dependencies = [
  "log",
  "postino-core",
@@ -7881,8 +7881,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-app"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "chrono",
  "dirs 7.0.0",
@@ -7900,8 +7900,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-diff"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "gpui-kit",
  "similar",
@@ -7914,8 +7914,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-editor"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "gpui-kit",
  "log",
@@ -7928,8 +7928,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-git"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "dunce",
  "log",
@@ -7938,8 +7938,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-git-ui"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "async-channel",
  "chrono",
@@ -7959,8 +7959,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-syntax"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "ropey",
  "telaio-text",
@@ -7975,8 +7975,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-text"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "log",
  "regex",
@@ -7987,8 +7987,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-ui"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "gpui-kit",
  "rust-i18n",
@@ -7997,8 +7997,8 @@ dependencies = [
 
 [[package]]
 name = "telaio-update"
-version = "0.54.0"
-source = "git+https://github.com/tanisperez/telaio?tag=v0.54.0#badfad29718b989a4b353a63cb93c900e58b5012"
+version = "0.60.0"
+source = "git+https://github.com/tanisperez/telaio?tag=v0.60.0#a830d04fb75e2cc42e6bdb01032f465db4496c11"
 dependencies = [
  "dirs 7.0.0",
  "log",
@@ -8017,7 +8017,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

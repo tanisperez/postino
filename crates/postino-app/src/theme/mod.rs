@@ -24,7 +24,7 @@ use crate::state::settings::Settings;
 /// family actually visible.
 pub fn install(cx: &mut App, settings: &Settings) {
     telaio_ui::install(cx, &theme_family(settings));
-    cx.set_global(editor_display(settings));
+    apply_editor(cx, settings);
 }
 
 /// Rebuilds the "Postino Light"/"Postino Dark" themes from `settings` and assigns them as the
@@ -33,7 +33,17 @@ pub fn install(cx: &mut App, settings: &Settings) {
 /// window with the new config.
 pub fn apply_settings(cx: &mut App, settings: &Settings) {
     telaio_ui::apply(cx, &theme_family(settings));
+    apply_editor(cx, settings);
+}
+
+/// Columns a tab takes in the editors, and the spaces Tab inserts in a text with no indentation
+/// of its own.
+const TAB_SIZE: usize = 4;
+
+/// Gives telaio's editor what it shows and what its Tab key inserts.
+fn apply_editor(cx: &mut App, settings: &Settings) {
     cx.set_global(editor_display(settings));
+    telaio_editor::state::editor::set_indentation(TAB_SIZE, settings.insert_spaces);
 }
 
 /// What every editor shows (#317), from Settings, Editor. Each editor adjusts it with
@@ -71,10 +81,11 @@ pub fn line_height(choice: LineHeightChoice) -> telaio_editor::LineHeight {
     }
 }
 
-/// The theme family: the chosen color theme and the settings' fonts.
+/// The theme family: the chosen color theme, the window corners and the settings' fonts.
 fn theme_family(settings: &Settings) -> telaio_ui::ThemeFamily {
     telaio_ui::ThemeFamily::new("Postino")
         .color_theme(settings.color_theme)
+        .square_corners(!settings.rounded_corners)
         .fonts(telaio_ui::Fonts {
             ui_family: settings.ui_font.clone().into(),
             ui_size: settings.ui_font_size,
@@ -103,6 +114,20 @@ mod tests {
         assert!(!theme_set.themes[0].mode.is_dark());
         assert_eq!(theme_set.themes[1].name.as_ref(), "Postino Dark");
         assert!(theme_set.themes[1].mode.is_dark());
+    }
+
+    #[test]
+    fn square_corners_when_the_setting_is_off() {
+        let settings = Settings {
+            rounded_corners: false,
+            ..Settings::default()
+        };
+        let json = theme_family(&settings).to_json();
+
+        assert_eq!(json["themes"][0]["window.radius"], 0);
+        assert_eq!(json["themes"][1]["window.radius"], 0);
+        let rounded = theme_family(&Settings::default()).to_json();
+        assert_ne!(rounded["themes"][0]["window.radius"], 0);
     }
 
     #[test]

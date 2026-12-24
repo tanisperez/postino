@@ -25,6 +25,7 @@ pub const UPDATER: UpdaterConfig = UpdaterConfig {
     owner: "tanisperez",
     repo: "postino",
     app_name: "Postino",
+    dir_name: "postino",
     url_env: "POSTINO_UPDATE_URL",
     version: CURRENT_VERSION,
 };

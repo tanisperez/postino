@@ -310,14 +310,14 @@ package managers own updates there (see "Linux" below).
   (#111). Requests sent by the user trust the same store by default (#114, "Use system
   certificates" in Settings).
 - **Download:** when a newer version exists (and this is not a portable copy, see below), the
-  asset for this platform is downloaded in the background and its sha256 verified. Then a discreet
-  indicator appears in the status bar ("Update ready, restart") with a link to the release notes.
+  asset for this platform is downloaded in the background and its sha256 verified. Then a button
+  appears in the title bar ("Update to X"), whose menu restarts or opens the release notes.
   Nothing installs without a click.
 - **Portable Windows copy:** the installer always leaves `unins000.exe` next to `postino.exe`
   (`telaio_update::install::windows_is_installed`). A copy without it came from the zip, and
   running the installer from it would install a second, separate copy, so it never does. It also
-  downloads nothing. When a newer version exists the status bar shows "Update X available,
-  download" and a click opens the release page, where the new zip is. There is no restart prompt.
+  downloads nothing. When a newer version exists the title bar shows "Version X"
+  and a click opens the release page, where the new zip is. There is no restart prompt.
   The manual check and Settings, About say the same (a banner with a "Download" button, no
   "Downloads to" path). The test is made once at startup (`AboutInfo::detect`) and an unknown
   executable path counts as portable, the safe side. The decision logic is `is_portable` and

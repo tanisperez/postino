@@ -54,6 +54,7 @@ use crate::views::response_view::ResponseEditorEntities;
 use crate::views::send::SendingTask;
 use crate::views::settings::SettingsSelects;
 use crate::views::tab_menu::{TabFile, TabMenuTarget, tab_bar_context_menu, tab_context_menu};
+use telaio_app::window::WindowCorners as _;
 use telaio_ui::components::open_shortcuts_dialog;
 
 use super::sidebar;
@@ -2100,12 +2101,13 @@ impl Render for AppView {
             )
         });
         let body = self.render_body(weak, window, cx);
-        let status_bar = self.render_status_bar(cx);
+        let status_bar = self.render_status_bar(window, cx);
         let completion = self.render_completion(cx);
 
         v_flex()
             .size_full()
             .bg(background)
+            .window_corners(window, cx)
             // The context of the request undo keys (`main.rs`): deeper than nothing, so the
             // code editors' own Ctrl+Z wins inside them and their menus show it (#264).
             .key_context(ROOT_KEY_CONTEXT)

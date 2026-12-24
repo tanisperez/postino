@@ -20,6 +20,7 @@ description: Every Postino setting: language, theme, fonts, the editors, JSON in
         <tr><td>Mode</td><td>System</td><td>System follows the light or dark mode of the desktop and switches live. Light. Dark.</td></tr>
         <tr><td>Interface font</td><td>Geist</td><td>Geist is bundled, so every platform looks the same. Any font installed on your system can be chosen, and typing in the list filters the fonts by name.</td></tr>
         <tr><td>Interface font size</td><td>13</td><td>11 to 16, in steps of 1.</td></tr>
+        <tr><td>Window, Rounded corners</td><td>On</td><td>Linux only, the only system where the row shows. Off, the window is square.</td></tr>
     </tbody>
 </table></div>
 <p>You can also flip between light and dark with <strong>Toggle theme</strong> in the command palette.</p>
@@ -31,7 +32,7 @@ description: Every Postino setting: language, theme, fonts, the editors, JSON in
     <tbody>
         <tr><td>Font, Monospace font</td><td>Geist Mono</td><td>Used in the URL bar, tables, code editors and the response body. Geist Mono is bundled.</td></tr>
         <tr><td>Font, Font size</td><td>12.5</td><td>10 to 18, in steps of 0.5.</td></tr>
-        <tr><td>Font, Line height</td><td>Normal</td><td>The height of each line: Compact (1.4 times the font size), Normal (1.6) or Relaxed (1.8).</td></tr>
+        <tr><td>Font, Line height</td><td>Normal</td><td>The height of each line: Compact (1.4 times the font size), Normal (1.6) or Relaxed (1.8). The preview under it shows the font, the size and the line height together.</td></tr>
         <tr><td>Display, Line numbers</td><td>On</td><td>Shows the line numbers at the left of the text.</td></tr>
         <tr><td>Display, Highlight current line</td><td>On</td><td>Tints the line of the cursor.</td></tr>
         <tr><td>Display, Indent guides</td><td>On</td><td>A thin vertical line at each indentation level.</td></tr>
@@ -41,6 +42,7 @@ description: Every Postino setting: language, theme, fonts, the editors, JSON in
         <tr><td>Occurrences, Highlight occurrences</td><td>Off</td><td>Selecting a whole word marks its other occurrences in the same editor.</td></tr>
         <tr><td>Occurrences, Color</td><td>Theme color</td><td>The color of the theme, amber, teal or pink, picked from its swatch, each with a light and a dark version. A <code>#rrggbb</code> color typed in the field next to the swatches, applied with Enter or on leaving it, is used in both modes.</td></tr>
         <tr><td>JSON, JSON indentation</td><td>2 spaces</td><td>2 or 4 spaces per level when Postino formats JSON: the <a href="requests.html#body">Format</a> button of a request body and the <a href="responses.html#body">Pretty</a> view of a response. A response already shown is re-indented at once. The preview under it shows the result.</td></tr>
+        <tr><td>JSON, Insert spaces</td><td>On</td><td>What <kbd>Tab</kbd> inserts in a new request body or script: spaces, or a tab character when it is off. A text already indented with tabs or spaces keeps its own style. The Format button always uses the spaces of <strong>JSON indentation</strong>.</td></tr>
     </tbody>
 </table></div>
 <h2>Requests</h2>
@@ -126,6 +128,7 @@ description: Every Postino setting: language, theme, fonts, the editors, JSON in
 language = "auto"                     # auto, en, es, gl, it
 theme = "system"                      # system, light, dark
 color_theme = "indigo"                # blue_moon, indigo, graphite
+rounded_corners = true                # Linux only
 ui_font = "Geist"
 ui_font_size = 13.0                   # 11 to 16
 mono_font = "Geist Mono"
@@ -140,6 +143,7 @@ cursor_blink = false
 highlight_occurrences = false
 occurrences_color = "theme"           # theme, amber, teal, pink, or "#rrggbb"
 json_indent = 2                       # 2 or 4
+insert_spaces = true                  # false: Tab inserts a tab character
 invalid_tls_certificates = "warn"     # warn, reject, accept
 system_tls_certificates = true        # false: only the bundled Mozilla roots
 max_response_mb = 20                  # 1 to 1000

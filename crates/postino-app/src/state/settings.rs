@@ -275,6 +275,8 @@ pub struct Settings {
     /// The color theme (#313): the colors of the window and of the code, from telaio.
     #[serde(serialize_with = "serialize_color_theme")]
     pub color_theme: ColorTheme,
+    /// Whether the window has rounded corners, only on Linux (#327).
+    pub rounded_corners: bool,
     /// The UI font family name.
     pub ui_font: String,
     /// The UI font size, in points, clamped to [`UI_FONT_SIZE_RANGE`].
@@ -305,6 +307,9 @@ pub struct Settings {
     /// Spaces per nesting level when Postino formats JSON: the request body's Format button and the
     /// response's Pretty view. One of [`JSON_INDENT_OPTIONS`].
     pub json_indent: usize,
+    /// Whether Tab inserts spaces in the request body and the scripts (#334). A text that is
+    /// already indented keeps its own style.
+    pub insert_spaces: bool,
     /// What to do with an invalid TLS certificate.
     pub invalid_tls_certificates: InvalidTlsCertificates,
     /// Whether certificates are verified against the OS certificate store instead of the bundled
@@ -352,6 +357,7 @@ impl Default for Settings {
             language: LanguageChoice::default(),
             theme: ThemeChoice::default(),
             color_theme: ColorTheme::Indigo,
+            rounded_corners: true,
             ui_font: "Geist".to_string(),
             ui_font_size: 13.0,
             mono_font: "Geist Mono".to_string(),
@@ -366,6 +372,7 @@ impl Default for Settings {
             highlight_occurrences: false,
             occurrences_color: OccurrencesColor::Theme,
             json_indent: 2,
+            insert_spaces: true,
             invalid_tls_certificates: InvalidTlsCertificates::default(),
             system_certificates: true,
             max_response_mb: 20,
@@ -499,6 +506,8 @@ fn parse_settings(content: &str) -> Settings {
     let occurrences_color = text("occurrences_color")
         .and_then(OccurrencesColor::parse)
         .unwrap_or(defaults.occurrences_color);
+    let rounded_corners = flag("rounded_corners").unwrap_or(defaults.rounded_corners);
+    let insert_spaces = flag("insert_spaces").unwrap_or(defaults.insert_spaces);
     let line_numbers = flag("line_numbers").unwrap_or(defaults.line_numbers);
     let highlight_current_line =
         flag("highlight_current_line").unwrap_or(defaults.highlight_current_line);
@@ -587,6 +596,7 @@ fn parse_settings(content: &str) -> Settings {
         language,
         theme,
         color_theme,
+        rounded_corners,
         ui_font,
         ui_font_size,
         mono_font,
@@ -601,6 +611,7 @@ fn parse_settings(content: &str) -> Settings {
         highlight_occurrences,
         occurrences_color,
         json_indent,
+        insert_spaces,
         invalid_tls_certificates,
         system_certificates,
         max_response_mb,
@@ -667,6 +678,8 @@ mod tests {
         assert_eq!(settings.mono_font, "Geist Mono");
         assert_eq!(settings.mono_font_size, 12.5);
         assert_eq!(settings.json_indent, 2);
+        assert!(settings.insert_spaces);
+        assert!(settings.rounded_corners);
         assert_eq!(
             settings.invalid_tls_certificates,
             InvalidTlsCertificates::Warn
@@ -727,6 +740,7 @@ mod tests {
             language: LanguageChoice::Gl,
             theme: ThemeChoice::Dark,
             color_theme: ColorTheme::Graphite,
+            rounded_corners: false,
             ui_font: "Inter".to_string(),
             ui_font_size: 14.0,
             mono_font: "Fira Code".to_string(),
@@ -741,6 +755,7 @@ mod tests {
             highlight_occurrences: true,
             occurrences_color: OccurrencesColor::Custom(0x12ab9f),
             json_indent: 4,
+            insert_spaces: false,
             invalid_tls_certificates: InvalidTlsCertificates::Reject,
             system_certificates: false,
             max_response_mb: 100,

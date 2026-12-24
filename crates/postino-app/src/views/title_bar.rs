@@ -1,6 +1,6 @@
 //! The title bar: the logo, "Postino", the workspace switcher, the search trigger, the
-//! environment pill and the settings gear. The Import menu lives in the sidebar's header, next to
-//! "new folder". The window controls at the far right are drawn automatically by gpui-kit's
+//! environment pill, the pending update (`views/update.rs`) and the settings gear. The Import menu
+//! lives in the sidebar's header, next to "new folder". The window controls at the far right are drawn automatically by gpui-kit's
 //! `TitleBar`, so nothing here adds them. The search trigger opens the command palette
 //! (`views/command_palette.rs`); the settings gear opens Settings (`views/settings.rs`).
 
@@ -33,26 +33,31 @@ impl AppView {
     pub(crate) fn render_title_bar(
         &mut self,
         weak: WeakEntity<Self>,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let palette = cx.palette();
         let mono_font = cx.theme().mono_font_family.clone();
 
         // gpui-kit's own default (34px) felt cramped; the window controls stretch with it.
-        let bar = TitleBar::new().h(px(TITLE_BAR_HEIGHT)).child(
-            h_flex()
-                .size_full()
-                .items_center()
-                .gap_2()
-                .child(render_logo())
-                .child(div().font_weight(FontWeight::SEMIBOLD).child("Postino"))
-                .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(palette.border))
-                .child(no_drag(self.render_workspace_switcher(&palette, cx)))
-                .child(div().flex_1())
-                .child(no_drag(self.render_env_picker(weak.clone(), cx)))
-                .child(no_drag(render_settings_gear(weak.clone(), &palette))),
-        );
+        let update = self.render_update_button(cx).map(no_drag);
+        let has_update = update.is_some();
+        let bar = telaio_app::window::title_bar(window, cx)
+            .h(px(TITLE_BAR_HEIGHT))
+            .child(
+                h_flex()
+                    .size_full()
+                    .items_center()
+                    .gap_2()
+                    .child(render_logo())
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Postino"))
+                    .child(div().w(px(1.0)).h(px(16.0)).mx(px(4.0)).bg(palette.border))
+                    .child(no_drag(self.render_workspace_switcher(&palette, cx)))
+                    .child(div().flex_1())
+                    .child(no_drag(self.render_env_picker(weak.clone(), cx)))
+                    .children(update)
+                    .child(no_drag(render_settings_gear(weak.clone(), &palette))),
+            );
 
         // The search field is centered on the whole window, not in the gap between the side
         // groups: the environment pill changes width with the active environment's name, which
@@ -74,7 +79,16 @@ impl AppView {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(no_drag(render_search_trigger(weak, &palette, mono_font))),
+                    // The update button leaves less room at the right: in a narrow window the
+                    // field shrinks, still centered, instead of going under the pill.
+                    .when(has_update, |overlay| overlay.px(px(UPDATE_SIDE_RESERVE)))
+                    .child(
+                        div()
+                            .occlude()
+                            .w(px(SEARCH_TRIGGER_WIDTH))
+                            .min_w_0()
+                            .child(render_search_trigger(weak, &palette, mono_font)),
+                    ),
             )
             .into_any_element()
     }
@@ -213,6 +227,10 @@ const REVEAL: &str = "reveal";
 const OPEN_FOLDER: &str = "open-folder";
 const NEW_WORKSPACE: &str = "new-workspace";
 
+/// Room kept at each side of the search field while the update button shows: the environment pill,
+/// the button, the gear and the window controls.
+const UPDATE_SIDE_RESERVE: f32 = 400.0;
+
 /// Wraps an interactive title bar control so the mouse reaches it. `TitleBar` marks the whole bar
 /// as a window drag area, and on Windows gpui answers `WM_NCHITTEST` with `HTCAPTION` for any
 /// point whose hit test includes that area, so the system eats the clicks and hovers of every
@@ -247,7 +265,7 @@ fn render_search_trigger(
     h_flex()
         .id("title-bar-search-trigger")
         .group(SEARCH_TRIGGER_GROUP)
-        .w(px(SEARCH_TRIGGER_WIDTH))
+        .w_full()
         .h(px(ENV_PILL_HEIGHT))
         .items_center()
         .gap_2()
@@ -270,7 +288,12 @@ fn render_search_trigger(
             ])
         })
         .child(Icon::new(IconName::Search).small())
-        .child(div().flex_1().child(t!("shell.title_bar.search_hint")))
+        .child(
+            div()
+                .flex_1()
+                .truncate()
+                .child(t!("shell.title_bar.search_hint")),
+        )
         .child(
             div()
                 .font_family(mono_font)

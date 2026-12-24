@@ -5,6 +5,7 @@
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use telaio_app::update::Updater;
+use telaio_ui::components::NoticeButton;
 
 use crate::state::update::{SETUP, needs_restart_confirmation};
 
@@ -12,7 +13,7 @@ use super::root::AppView;
 
 impl AppView {
     /// The updater of this window, following the `check_updates` setting. The window repaints
-    /// when it changes, for the status bar item and an open Settings, "About".
+    /// when it changes, for the button of the title bar and an open Settings, "About".
     pub(crate) fn new_updater(check_updates: bool, cx: &mut Context<Self>) -> Entity<Updater> {
         let updater = cx.new(|cx| Updater::new(&SETUP, check_updates, cx));
         cx.observe(&updater, |_, _, cx| cx.notify()).detach();
@@ -41,7 +42,14 @@ impl AppView {
             .update(cx, |updater, cx| updater.check_manually(window, cx));
     }
 
-    /// The "restart" click: confirms first when a tab has unsaved changes, then installs.
+    /// The pending update, at the right of the title bar (#325), `None` while none was found. Its
+    /// menu restarts to update or opens the release notes.
+    pub(crate) fn render_update_button(&self, cx: &App) -> Option<NoticeButton> {
+        let unsaved = needs_restart_confirmation(&self.state.tabs);
+        telaio_app::update::title_bar_button(&self.updater, unsaved, None, cx)
+    }
+
+    /// The "restart" click of Settings, About: confirms first when a tab has unsaved changes, then installs.
     pub(crate) fn request_update_restart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let unsaved = needs_restart_confirmation(&self.state.tabs);
         self.updater.update(cx, |updater, cx| {

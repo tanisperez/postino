@@ -23,7 +23,7 @@ use rust_i18n::t;
 use telaio_app::logging;
 use telaio_ui::ColorTheme;
 use telaio_ui::components::{
-    LabeledRow, NumberStepper, SectionHeading, SegmentedControl, SegmentedItem,
+    FontPreview, LabeledRow, NumberStepper, SectionHeading, SegmentedControl, SegmentedItem,
     SettingsCategory as NavCategory, SettingsLayout, ThemePicker, settings_dialog, text_field,
 };
 
@@ -410,14 +410,18 @@ fn render_sections(
             render_language_section(&selects.language),
             render_color_theme_section(weak.clone(), settings.color_theme),
             render_theme_section(weak.clone(), settings.theme),
-            render_interface_section(weak, settings, selects),
-        ],
+            render_interface_section(weak.clone(), settings, selects),
+        ]
+        .into_iter()
+        // Its only row is for Linux, the only system where the window draws its own corners.
+        .chain(cfg!(target_os = "linux").then(|| render_window_section(weak, palette, settings)))
+        .collect(),
         SettingsCategory::Editor => vec![
             render_font_section(weak.clone(), settings, selects, mono_font_family),
             render_display_section(weak.clone(), palette, settings),
             render_cursor_section(weak.clone(), palette, settings),
-            render_occurrences_section(weak, palette, settings, selects, cx),
-            render_json_section(palette, settings, selects, mono_font_family),
+            render_occurrences_section(weak.clone(), palette, settings, selects, cx),
+            render_json_section(weak, palette, settings, selects, mono_font_family),
         ],
         SettingsCategory::Requests => vec![
             render_tls_section(weak, palette, settings, &selects.tls),
@@ -554,8 +558,33 @@ fn render_interface_section(
         .into_any_element()
 }
 
-/// The "Font" section of Editor: the monospace font picker, its size and the line height, as
-/// ted's.
+/// The "Window" section: the rounded corners (#327).
+fn render_window_section(
+    weak: WeakEntity<AppView>,
+    palette: &Palette,
+    settings: &Settings,
+) -> AnyElement {
+    v_flex()
+        .gap(px(14.0))
+        .child(SectionHeading::new(t!("settings.window.title")))
+        .child(
+            LabeledRow::new(
+                t!("settings.window.corners"),
+                setting_switch(
+                    "settings-rounded-corners",
+                    weak,
+                    palette,
+                    settings.rounded_corners,
+                    |settings, on| settings.rounded_corners = on,
+                ),
+            )
+            .description(t!("settings.window.corners_description")),
+        )
+        .into_any_element()
+}
+
+/// The "Font" section of Editor: the monospace font picker, its size, the line height and a
+/// preview of the three (#333), as ted's.
 fn render_font_section(
     weak: WeakEntity<AppView>,
     settings: &Settings,
@@ -601,7 +630,20 @@ fn render_font_section(
             LabeledRow::new(t!("settings.font.line_height"), heights)
                 .description(t!("settings.font.line_height_description")),
         )
+        .child(font_preview(settings, mono_font_family))
         .into_any_element()
+}
+
+/// A few lines of a script in the editor font, size and line height.
+fn font_preview(settings: &Settings, mono_font_family: &SharedString) -> FontPreview {
+    let size = settings.mono_font_size;
+    let height = theme::line_height(settings.line_height).of(px(size));
+    FontPreview::new(mono_font_family.clone(), size, height)
+        .line("test(\"has a token\", () => {")
+        .line("    expect(res.json().token).toBeTruthy();")
+        .line("});")
+        .comment("// 0O 1lI {} [] => != \"Postino\"")
+        .current(1)
 }
 
 /// The "Display" section of Editor: line numbers, the current line, indent guides and wrap.
@@ -800,9 +842,10 @@ fn occurrences_colors(
         )
 }
 
-/// The "JSON" section of Editor: the indentation and the live preview, in the editor's font,
-/// size and line height.
+/// The "JSON" section of Editor: the indentation, whether Tab inserts spaces (#334) and the live
+/// preview, in the editor's font, size and line height.
 fn render_json_section(
+    weak: WeakEntity<AppView>,
     palette: &Palette,
     settings: &Settings,
     selects: &SelectHandles,
@@ -817,6 +860,19 @@ fn render_json_section(
                 render_select("settings-json-indent", &selects.json_indent, None),
             )
             .description(t!("settings.editor.indent_description")),
+        )
+        .child(
+            LabeledRow::new(
+                t!("settings.editor.insert_spaces"),
+                setting_switch(
+                    "settings-insert-spaces",
+                    weak,
+                    palette,
+                    settings.insert_spaces,
+                    |settings, on| settings.insert_spaces = on,
+                ),
+            )
+            .description(t!("settings.editor.insert_spaces_description")),
         )
         .child(render_json_preview(
             palette,

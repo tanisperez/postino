@@ -11,11 +11,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 use postino_workspace::git_branch;
 use rust_i18n::t;
+use telaio_app::window::WindowCorners as _;
 use telaio_ui::components::OpenOnClickExt as _;
 use telaio_ui::components::{SearchableMenu, open_tooltip};
 
 use crate::state;
-use crate::state::update::needs_restart_confirmation;
 use crate::theme::PaletteExt;
 use crate::theme::metrics::{STATUS_BAR_BUTTON, STATUS_BAR_HEIGHT};
 
@@ -38,7 +38,7 @@ impl AppView {
     }
 
     /// Renders the status bar.
-    pub(crate) fn render_status_bar(&self, cx: &Context<Self>) -> AnyElement {
+    pub(crate) fn render_status_bar(&self, window: &Window, cx: &Context<Self>) -> AnyElement {
         let palette = cx.palette();
         let active_tab = self.state.tabs.active();
         let weak = cx.weak_entity();
@@ -50,6 +50,7 @@ impl AppView {
             .gap(px(16.0))
             .px_3()
             .bg(palette.surface)
+            .window_bottom_corners(window, cx)
             .border_t_1()
             .border_color(palette.border)
             .text_size(px(11.5))
@@ -134,12 +135,6 @@ impl AppView {
                     }))
             }))
             .child(div().flex_1())
-            .children(telaio_app::update::status_item(
-                &self.updater,
-                needs_restart_confirmation(&self.state.tabs),
-                &palette,
-                cx,
-            ))
             .children(
                 active_tab
                     .filter(|tab| tab.dirty)

@@ -255,8 +255,11 @@ cards (`RADIUS_LG`), 10 modals too (`RADIUS_MODAL`). gpui-kit's own widgets get 
    a soft `accent` glow in the color theme's accent, two centered shadows at 0.55 alpha and 5 px
    blur and at 0.35 alpha and 15 px blur, and `fg_muted` text; the focused input look while pressed: `accent` border and a 3 px
    `accent_subtle` ring. It is the only element with a glow), environment
-   pill (dot, name, chevron, on `raised` with border), "Import" ghost button, settings gear,
-   window controls. On Linux the app draws its own chrome (client decorations).
+   pill (dot, name, chevron, on `raised` with border), "Import" ghost button, the pending
+   update (telaio's `NoticeButton`, only while there is one, as ted's), settings gear,
+   window controls. On Linux the app draws its own chrome (client decorations), with rounded
+   corners unless Settings, Appearance, Window turns them off: what paints a background in a
+   corner uses telaio's `title_bar` and `WindowCorners`.
 2. **Activity rail** (48 px) left of the **sidebar** (`surface`, right border). Both are hidden
    while no workspace is open and none is being opened, so the main area takes the whole width
    (the welcome tab, below). The sidebar has: header
